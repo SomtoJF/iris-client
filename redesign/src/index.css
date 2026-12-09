@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+/*
+ * Iris, in the reference system from Figma ("Vibe-coded Designs", Section 1):
+ * a white app card on a light grey page, a #fafafa sidebar, Inter at 400/500/600, 14px body,
+ * hairline borders, blue for anything interactive, soft tinted pills, white menus with a soft lift,
+ * and a black floating selection bar. MingCute icons throughout.
+ */
+@theme {
+  --color-page: #f3f3f3;
+  --color-card: #ffffff;
+  --color-side: #fafafa;
+  --color-sunk: #f4f4f5;
+  --color-ink: #1d1d1f;
+  --color-line: rgba(0, 0, 0, 0.07);
+  --color-line-2: rgba(0, 0, 0, 0.11);
+
+  /* Interactive blue (checkboxes, toggles, focus, links, selected). Named iris so the code reads as "the accent". */
+  --color-iris: #3a6df0;
+  --color-iris-ink: #2456d3;
+  --color-iris-soft: #edf2fe;
+
+  --color-ok: #2a9450;
+  --color-ok-soft: #e7f6ec;
+  --color-warn: #d27a16;
+  --color-warn-soft: #fdf1e2;
+  --color-bad: #d8453c;
+  --color-bad-soft: #fdeceb;
+  --color-violet: #6d4fe0;
+  --color-violet-soft: #efebfd;
+  --color-info: #3a6df0;
+
+  /*
+   * Figma "Vibe-coded Designs" › Section 2 (the Suggested build), Primitives collection, copied 1:1.
+   * Dark Blue is `blue`, Light Blue is `sky`. Pink is the one colour the file uses without a variable
+   * (the "Assessment" pill), so it is added here as pink-50/600 to keep it in the system.
+   */
+  --color-grey-25: #fafafa; --color-grey-50: #f2f2f2; --color-grey-100: #e4e4e4; --color-grey-200: #c8c8c8;
+  --color-grey-300: #adadad; --color-grey-400: #919191; --color-grey-500: #767676; --color-grey-600: #5e5e5e;
+  --color-grey-700: #474747; --color-grey-800: #2f2f2f; --color-grey-900: #181818;
+  --color-purple-50: #f0ebff; --color-purple-100: #e1d6ff; --color-purple-200: #c3adff; --color-purple-300: #a485ff;
+  --color-purple-400: #865cff; --color-purple-500: #6833ff; --color-purple-600: #5329cc; --color-purple-700: #3e1f99;
+  --color-purple-800: #2a1466; --color-purple-900: #150a33;
+  --color-blue-50: #e6f4ff; --color-blue-100: #cce8ff; --color-blue-500: #008bfe; --color-blue-600: #006fcb;
+  --color-sky-50: #eaf7ff; --color-sky-100: #cce8ff; --color-sky-400: #54bdfb; --color-sky-600: #218ac8;
+  --color-green-50: #eafaee; --color-green-600: #26a646;
+  --color-red-50: #ffeeeb; --color-red-400: #ff7a60; --color-red-500: #ff5838; --color-red-600: #cc472d;
+  --color-orange-50: #fff5ed; --color-orange-500: #ff9845; --color-orange-600: #cc7a37;
+  --color-yellow-400: #f7b13c; --color-yellow-500: #f59e0b;
+  --color-pink-50: #ffebf6; --color-pink-600: #cc2d84;
+
+  /* Figma Tokens collection, by role. */
+  --color-strong: #181818;   /* text-strong, icon-strong = Grey/900 */
+  --color-sub: #767676;      /* text-sub = Grey/500 */
+  --color-soft: #919191;     /* text-soft, icon-soft = Grey/400 */
+  --color-faint: #adadad;    /* text-placeholder, icon-disabled = Grey/300 */
+  --color-surface: #f2f2f2;  /* bg-surface = Grey/50 */
+  --color-layer: #e4e4e4;    /* bg-layers = Grey/100, also every hairline border */
+
+  --font-title: "Open Runde", "Inter Variable", "Inter", -apple-system, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-float: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 4px 10px -2px rgba(0, 0, 0, 0.06), 0 16px 32px -8px rgba(0, 0, 0, 0.12);
+  --shadow-app: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.04), 0 12px 40px -12px rgba(0, 0, 0, 0.08);
+}
+
+@layer base {
+html { background: var(--color-page); color-scheme: light; }
+body {
+  margin: 0;
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  font-feature-settings: "cv11", "ss03";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--color-iris-soft); color: var(--color-iris-ink); }
+:focus-visible { outline: 2px solid var(--color-iris); outline-offset: 2px; border-radius: 6px; }
+button { cursor: pointer; }
+input, textarea, select, button { font: inherit; letter-spacing: inherit; color: inherit; }
+}
+
+@layer components {
+.t-hero { font-size: clamp(36px, 5vw, 56px); line-height: 1.08; font-weight: 600; letter-spacing: -0.035em; }
+.t-display { font-size: clamp(30px, 4vw, 44px); line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
+.t-h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
+.t-page { font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
+.t-title { font-size: 14px; line-height: 1.4; font-weight: 500; letter-spacing: -0.008em; }
+/* Section labels, like "SAVED VIEWS". */
+.t-label { font-size: 11px; line-height: 1.3; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; color: rgb(29 29 31 / 0.42); }
+
+.load { animation: load 0.6s var(--ease-out) both; animation-delay: calc(var(--d, 0) * 80ms); }
+@keyframes load { from { opacity: 0; transform: translateY(var(--rise, 10px)); } }
+
+.skeleton { background: linear-gradient(90deg, #f1f1f2 0%, #f7f7f8 40%, #f1f1f2 80%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 6px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/*
+ * Figma text styles (Inter/Body/*, Inter/Header/H5) as utilities. Everything is Inter Medium unless it says bold.
+ * Geist styles in the file are mapped to the Inter style with the same size; see FIGMA-NOTES.md.
+ */
+@utility ts-title { font-family: var(--font-title); font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+@utility ts-h5 { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; }
+@utility ts-lg { font-family: var(--font-title); font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -0.03em; }
+@utility ts-md { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.03em; }
+@utility ts-md-bold { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.03em; }
+@utility ts-sm { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -0.02em; }
+@utility ts-sm-bold { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.03em; }
+@utility ts-xs { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.01em; }
+@utility ts-2xs { font-size: 10px; line-height: 14px; font-weight: 500; letter-spacing: -0.01em; }
+
+/*
+ * The Suggested build's app runs inside .v2. Older screens that still render here (Autopilot, Answer bank, Settings…)
+ * pick up the Figma purple through the shared accent tokens, so the whole build reads as one product.
+ */
+@layer base {
+.v2 {
+  --color-iris: #865cff; --color-iris-ink: #5329cc; --color-iris-soft: #f0ebff; --color-violet: #865cff; --color-violet-soft: #f0ebff;
+  --color-ink: #181818; --color-sunk: #f2f2f2; --color-line-2: #e4e4e4;
+  --color-ok: #26a646; --color-ok-soft: #eafaee; --color-warn: #cc7a37; --color-warn-soft: #fff5ed; --color-bad: #cc472d; --color-bad-soft: #ffeeeb;
+  --shadow-btn: 0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px rgba(23, 23, 23, 0.08);
+  background: #fff; color: var(--color-grey-900);
+  font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -0.02em;
+}
+.v2 ::selection { background: var(--color-purple-50); color: inherit; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .load { animation: none; }
+  .skeleton { animation: none; }
+}
