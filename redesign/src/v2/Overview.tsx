@@ -6,7 +6,8 @@ import { api, type Interview, type JobApplication } from "@/lib/api";
 import { useBilling } from "@/components/billing";
 import { inFlight, needsYou } from "@/lib/status";
 import { ApplyButton } from "./Shell";
-import { ago, AutopilotStrip, Btn, Chip, cn, IrisMark, JobTitle, Logo, Page, Shimmer, Square, StatusPill } from "./ui";
+import { Columns, weekRange, type Column } from "./charts";
+import { ago, AutopilotStrip, Btn, Chip, cn, interviewFormat, IrisMark, JobTitle, Logo, Page, Shimmer, Square, StatusPill } from "./ui";
 import * as I from "./icons";
 
 const DAY = 864e5;
@@ -34,27 +35,14 @@ export function useAllJobs() {
 const Fact = ({ to, children }: { to: string; children: ReactNode }) =>
   <Link to={to} className="text-grey-900 underline decoration-grey-300 decoration-dotted decoration-[1.5px] underline-offset-[5px] hover:decoration-grey-900">{children}</Link>;
 
-/** "Rectangle 5274", 15 weeks. Inactive Grey/50, this week Purple/400, r4. */
+/** "Rectangle 5274", 15 weeks, with the shared hover card (charts.tsx Columns). */
 function Weeks({ apps }: { apps: JobApplication[] }) {
-  const weeks = Array.from({ length: 15 }, (_, i) => {
+  const cols: Column[] = Array.from({ length: 15 }, (_, i) => {
     const from = weekStart(14 - i), to = +from + 7 * DAY;
-    return { from, n: apps.filter((a) => { const t = sentAt(a); return t >= +from && t < to; }).length };
+    return { key: String(+from), label: `W${isoWeek(from)}`, title: weekRange(from), current: i === 14,
+      n: apps.filter((a) => { const t = sentAt(a); return t >= +from && t < to; }).length };
   });
-  const max = Math.max(1, ...weeks.map((w) => w.n));
-  return (
-    <div className="flex flex-col gap-3 pt-3" role="img" aria-label="Applications per week, last 15 weeks">
-      <div className="flex h-[89px] items-end gap-1">
-        {weeks.map((w, i) => (
-          <div key={i} title={`Week of ${short(w.from)}: ${w.n} application${w.n === 1 ? "" : "s"}`}
-            className={cn("flex-1 rounded-[4px] transition-[height] duration-500 ease-[var(--ease-out)]", i === 14 ? "bg-purple-400" : "bg-grey-50")}
-            style={{ height: 15 + (w.n / max) * 74 }} />
-        ))}
-      </div>
-      <div className="flex gap-1">
-        {weeks.map((w, i) => <span key={i} className={cn("ts-xs flex-1 text-center tabular-nums", i === 14 ? "text-grey-900" : "text-grey-300")}>W{isoWeek(w.from)}</span>)}
-      </div>
-    </div>
-  );
+  return <Columns cols={cols} unit={["application", "applications"]} />;
 }
 
 /** Figma "Frame 2147226745": three 24px r8 logos fanned like cards, -16 overlap, 2px white ring, tilted 7° / 0° / -8°. */
@@ -98,7 +86,6 @@ function Block({ title, to, link, children }: { title: string; to: string; link:
 const Row = ({ to, children }: { to: string; children: ReactNode }) =>
   <Link to={to} className="flex h-[64px] items-center gap-3 border-b border-grey-50 px-2 transition-colors last:border-b-0 hover:bg-grey-25">{children}</Link>;
 const Quiet = ({ children }: { children: ReactNode }) => <p className="ts-sm rounded-[10px] bg-grey-25 px-3 py-4 text-grey-500">{children}</p>;
-const FORMAT = { video: { label: "Video", icon: <I.Video /> }, phone: { label: "Phone", icon: <I.Phone /> }, onsite: { label: "In person", icon: <I.Building /> } } as const;
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 const RANGES = [{ days: 7, label: "Last 7 days" }, { days: 30, label: "Last 30 days" }, { days: 90, label: "Last 90 days" }];
@@ -215,7 +202,7 @@ export default function Overview() {
               <Row key={iv.id} to={`/schedule?id=${iv.id}`}>
                 <Logo name={iv.companyName} url={iv.url} />
                 <div className="min-w-0 flex-1"><JobTitle title={iv.stage} company={iv.companyName} /></div>
-                <Chip icon={FORMAT[iv.format].icon}>{FORMAT[iv.format].label}</Chip>
+                <Chip icon={interviewFormat(iv).icon}>{interviewFormat(iv).label}</Chip>
                 <span className="ts-sm hidden w-[150px] shrink-0 text-right text-grey-500 sm:block">{when(iv.startsAt)}</span>
               </Row>
             ))

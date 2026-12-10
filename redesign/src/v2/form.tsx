@@ -1,12 +1,12 @@
 // Form pieces for the settings-style pages (Autopilot, Answer bank, Find jobs, Settings).
 // Same language as the rest of v2: r10 corners, Grey/100 borders, 38px controls (the toolbar height),
 // ts-sm text, Grey/400 placeholders, Purple focus.
-import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/ui";
 import * as I from "./icons";
 
-const FIELD = "ts-sm w-full rounded-[10px] border border-grey-100 bg-white text-grey-900 outline-none transition-[border-color,box-shadow] placeholder:text-grey-400 hover:border-grey-200 focus:border-purple-300 focus:ring-[3px] focus:ring-purple-50 disabled:opacity-50";
+const FIELD = "ts-sm w-full rounded-[10px] border border-grey-100 bg-white text-grey-900 outline-none transition-[border-color,box-shadow] placeholder:text-grey-400 hover:border-grey-200 focus:border-purple-300 focus:ring-[3px] focus:ring-purple-50 disabled:opacity-50 aria-[invalid=true]:border-red-300 aria-[invalid=true]:focus:ring-red-50";
 
 export function Input({ className, icon, ...p }: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode }) {
   if (!icon) return <input {...p} className={cn(FIELD, "h-[38px] px-3", className)} />;
@@ -130,5 +130,38 @@ export function SaveBar({ show, onSave, onDiscard, saving }: { show: boolean; on
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Label above the control, for forms that read top to bottom (sign-up, onboarding, profile).
+ *  Optional fields say so; a hint sits under the control until there's an error, which replaces it. */
+export function Field({ label, htmlFor, hint, error, optional, children, className }:
+  { label: string; htmlFor?: string; hint?: ReactNode; error?: string; optional?: boolean; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <label htmlFor={htmlFor} className="ts-sm flex items-baseline gap-1.5 text-grey-900">{label}{optional && <span className="ts-xs text-grey-400">Optional</span>}</label>
+      {children}
+      <AnimatePresence initial={false} mode="wait">
+        {error
+          ? <motion.p key="e" role="alert" initial={{ opacity: 0, y: -2 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="ts-xs flex items-center gap-1 text-red-600"><I.Alert className="size-3.5" />{error}</motion.p>
+          : hint ? <motion.p key="h" initial={false} className="ts-xs text-grey-400">{hint}</motion.p> : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Two or three mutually exclusive options (Yes / No / Depends). Grey/50 track, the chosen one a white raised tile. */
+export function Segment<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
+  const id = useId();
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex self-start rounded-[10px] bg-grey-50 p-0.5">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
+          className={cn("ts-sm relative h-8 rounded-[8px] px-3 transition-colors duration-150", value === o.value ? "text-grey-900" : "text-grey-500 hover:text-grey-900")}>
+          {value === o.value && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.03)]" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+          <span className="relative">{o.label}</span>
+        </button>
+      ))}
+    </div>
   );
 }

@@ -13,11 +13,13 @@
     "@mingcute/react": "^3.1.0",
     "@tanstack/react-query": "^5.90.21",
     "clsx": "^2.1.1",
+    "liveline": "^0.0.7",
     "motion": "^12.38.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router": "^7.13.0",
-    "sonner": "^2.0.7"
+    "sonner": "^2.0.7",
+    "torph": "^0.2.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.0",

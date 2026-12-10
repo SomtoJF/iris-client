@@ -107,6 +107,9 @@ export interface Inbox {
   connection: { provider: "gmail" | "outlook"; email: string; connectedAt: string; lastSyncAt: string; scanned: number; matched: number } | null;
   messages: MailMessage[];
 }
+export interface Connections {
+  calendar: { provider: "google" | "outlook"; email: string; connectedAt: string; addInterviews: boolean } | null;
+}
 export interface Interview {
   id: string; jobId?: string; companyName: string; jobTitle: string; url?: string; stage: string; startsAt: string; durationMins: number;
   format: "video" | "phone" | "onsite"; location: string; interviewers: { name: string; title: string }[];
@@ -190,6 +193,10 @@ export const api = {
   saveAnswer: (id: string, answer: string) => call(`/answers/${id}`, { method: "PATCH", json: { answer } }),
   deleteAnswer: (id: string) => call(`/answers/${id}`, { method: "DELETE" }),
 
+  connections: () => call<{ data: Connections }>("/connections").then((r) => r.data),
+  connectCalendar: (provider: "google" | "outlook") => call<{ data: Connections }>("/connections/calendar", { method: "POST", json: { provider } }).then((r) => r.data),
+  patchCalendar: (b: { addInterviews: boolean }) => call<{ data: Connections }>("/connections/calendar", { method: "PATCH", json: b }).then((r) => r.data),
+  disconnectCalendar: () => call<{ data: Connections }>("/connections/calendar", { method: "DELETE" }).then((r) => r.data),
   inbox: () => call<{ data: Inbox }>("/inbox").then((r) => r.data),
   connectInbox: (provider: "gmail" | "outlook") => call<{ data: Inbox }>("/inbox/connect", { method: "POST", json: { provider } }).then((r) => r.data),
   disconnectInbox: () => call("/inbox/disconnect", { method: "POST", json: {} }),

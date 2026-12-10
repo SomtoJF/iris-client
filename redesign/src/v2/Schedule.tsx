@@ -8,13 +8,13 @@ import { api, type Interview } from "@/lib/api";
 import { useInterviews } from "@/pages/app/Interviews";
 import { useRefreshInbox } from "./Inbox";
 import {
-  Btn, Chip, cn, Detail, EmptyState, IconBtn, JobTitle, Logo, Page, PanelHead, PanelSection, Pill, Rule, Shimmer, SidePanel, Square, Tabs, TableHead, ViewSwitch, Menu, MenuItem, LinkPill, 
+  Btn, Chip, cn, Detail, EmptyState, IconBtn, interviewFormat, JobTitle, Logo, Page, PanelHead, PanelSection, Pill, Rule, Shimmer, SidePanel, Square, Tabs, TableHead, ViewSwitch, Menu, MenuItem, LinkPill, 
 } from "./ui";
 import * as I from "./icons";
 
 type Tab = "all" | "upcoming" | "past";
 type Layout = "calendar" | "list";
-const FORMAT = { video: { label: "Video", icon: <I.Video /> }, phone: { label: "Phone", icon: <I.Phone /> }, onsite: { label: "In person", icon: <I.Building /> } } as const;
+const FORMAT = { video: { label: "Online meeting", icon: <I.LinkIcon /> }, phone: { label: "Phone", icon: <I.Phone /> }, onsite: { label: "In person", icon: <I.Building /> } } as const;
 const OUTCOME = { passed: { label: "Moved forward", tone: "green" }, rejected: { label: "Not moving forward", tone: "red" }, waiting: { label: "Waiting to hear", tone: "grey" } } as const;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -36,7 +36,7 @@ function InterviewPanel({ iv, onClose }: { iv: Interview; onClose: () => void })
   const prep = useQuery({ queryKey: ["prep", iv.id], queryFn: () => api.prep(iv.id) });
   const patch = useMutation({ mutationFn: (b: Partial<Interview>) => api.patchInterview(iv.id, b), onSuccess: () => qc.invalidateQueries({ queryKey: ["interviews"] }) });
   const del = useMutation({ mutationFn: () => api.deleteInterview(iv.id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["interviews"] }); toast("Interview removed"); onClose(); } });
-  const f = FORMAT[iv.format];
+  const f = interviewFormat(iv);
   const past = !upcoming(iv);
   return (
     <div className="flex flex-col gap-8 px-5 py-6">
@@ -134,7 +134,7 @@ function List({ items, openId, onOpen }: { items: Interview[]; openId: string | 
         <div key={iv.id} role="button" tabIndex={0} onClick={() => onOpen(iv.id)} onKeyDown={(e) => e.key === "Enter" && onOpen(iv.id)}
           className={cn(C, "h-[72px] cursor-pointer border-b border-grey-50 px-2 hover:bg-grey-25", openId === iv.id && "bg-grey-25")}>
           <div className="flex min-w-0 items-center gap-3 px-3"><Logo name={iv.companyName} url={iv.url} /><JobTitle title={iv.stage} company={iv.companyName} /></div>
-          <span className="ts-sm flex items-center justify-end gap-2 px-3 text-grey-800 [&_svg]:size-4 [&_svg]:text-grey-400">{FORMAT[iv.format].icon}{FORMAT[iv.format].label}</span>
+          <span className="ts-sm flex items-center justify-end gap-2 px-3 text-grey-800 [&_svg]:size-4 [&_svg]:text-grey-400">{interviewFormat(iv).icon}{interviewFormat(iv).label}</span>
           <span className="ts-sm px-3 text-right text-grey-800">{longDate(iv.startsAt)}, {time(iv.startsAt)}</span>
           <span className="flex justify-end px-3">{iv.outcome ? <Pill tone={OUTCOME[iv.outcome].tone}>{OUTCOME[iv.outcome].label}</Pill> : <span className="ts-sm text-grey-300">{upcoming(iv) ? "Upcoming" : "Not set"}</span>}</span>
         </div>

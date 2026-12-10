@@ -2,13 +2,14 @@
 // comments name the Figma layer when it isn't obvious.
 import { MailArt, type ArtName } from "./art";
 import { AnimatePresence, motion } from "motion/react";
-import { forwardRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { TextMorph } from "torph/react";
+import { forwardRef, useId, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
 import { logoSrc } from "@/lib/logo";
 import { companyTint } from "@/lib/format";
 import { cn, Menu as BaseMenu } from "@/ui";
 import type { AppStatus, MailKind, ResponseStatus } from "@/lib/api";
 import {
-  Alert, ArrowRightUp, Search, CheckCircle, CircleDash, CircleDotDashed, Close, CloseCircle, Document2, Loading, MinusCircle, PauseCircle,
+  Alert, ArrowRightUp, Search, CheckCircle, CircleDash, CircleDotDashed, Close, CloseCircle, Document2, Loading, MinusCircle, PauseCircle, Phone, Building, LinkIcon,
 } from "./icons";
 
 export { cn };
@@ -83,7 +84,7 @@ export function IconBtn({ label, className, children, ...rest }: ButtonHTMLAttri
 export function Page({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-8 px-5 py-6 sm:px-10 sm:py-8", className)}>
-      <div className="flex min-h-9 items-center justify-between gap-4">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="ts-title text-grey-900">{title}</h1>
         {action}
       </div>
@@ -93,13 +94,16 @@ export function Page({ title, action, children, className }: { title: string; ac
 }
 
 // ---------- Tabs: "To review 5" (active = Grey/50 fill, r10, 8/12)
+/** Tabs: the Grey/50 pill slides to the selected tab instead of jumping. Counts morph in place. */
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { value: T; label: string; count?: number }[] }) {
+  const id = useId();
   return (
     <div role="tablist" className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
       {tabs.map((t) => (
         <button key={t.value} type="button" role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}
-          className={cn("ts-sm flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-grey-900 transition-colors", value === t.value ? "bg-grey-50" : "hover:bg-grey-25")}>
-          {t.label}{t.count !== undefined && <span className="tabular-nums text-grey-400">{t.count}</span>}
+          className={cn("ts-sm relative flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-grey-900 transition-colors", value !== t.value && "hover:bg-grey-25")}>
+          {value === t.value && <motion.span layoutId={`tab-${id}`} className="absolute inset-0 rounded-[10px] bg-grey-50" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+          <span className="relative">{t.label}</span>{t.count !== undefined && <span className="relative tabular-nums text-grey-400"><TextMorph>{String(t.count)}</TextMorph></span>}
         </button>
       ))}
     </div>
@@ -367,3 +371,22 @@ export function MenuItem({ children, onClick, active, icon, tone, danger }: { ch
 const CheckFillIcon = () => <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-grey-900" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 export const MenuLabel = ({ children }: { children: ReactNode }) => <div className="ts-xs px-2 pb-1 pt-2 text-grey-400">{children}</div>;
 export const MenuRule = () => <div className="-mx-1 my-1 h-px bg-grey-50" />;
+
+// ---------- Where an interview happens. Online ones show the meeting app's own logo, read from the link.
+const APPS: [RegExp, string, string][] = [
+  [/(^|\.)meet\.google\.com/i, "Google Meet", "/logos/google-meet.svg"],
+  [/(^|\.)zoom\.(us|com)/i, "Zoom", "/logos/zoom.svg"],
+  [/teams\.(microsoft|live)\.com/i, "Microsoft Teams", "/logos/microsoft-teams.svg"],
+];
+export function meetingApp(location: string) {
+  const host = location.replace(/^https?:\/\//, "").split("/")[0];
+  const hit = APPS.find(([re]) => re.test(host));
+  return hit ? { name: hit[1], logo: hit[2] } : null;
+}
+/** Label and icon for an interview's format: the meeting app for online ones, else phone or in person. */
+export function interviewFormat(iv: { format: "video" | "phone" | "onsite"; location: string }) {
+  if (iv.format === "phone") return { label: "Phone", icon: <Phone /> };
+  if (iv.format === "onsite") return { label: "In person", icon: <Building /> };
+  const app = meetingApp(iv.location);
+  return app ? { label: app.name, icon: <img src={app.logo} alt="" className="size-4 shrink-0 object-contain" /> } : { label: "Online meeting", icon: <LinkIcon /> };
+}

@@ -1,21 +1,27 @@
 // Settings in the Section 2 language: page title + tabs, then settings sections (title, why, rows).
-// Profile reuses the shared profile form fields (the same ones onboarding uses), wrapped in v2 sections.
+// Profile uses the v2 profile fields (profile-fields.tsx), the same ones onboarding uses.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { TextMorph } from "torph/react";
+import { useInbox } from "@/pages/app/Inbox";
+import { useRefreshInbox } from "./Inbox";
+import { useHasPlan, useUpgrade } from "@/components/billing";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { normalise, ProfileSkeleton, SECTIONS, validate, type Errors } from "@/components/profile-form";
+import { normalise, validate, type Errors } from "@/components/profile-form";
+import { PROFILE_SECTIONS, type ProfileSectionDef } from "./profile-fields";
 import { useResumes } from "@/components/resumes";
 import { PLANS, planName, useBilling, useChangePlan, type Interval } from "@/components/billing";
-import { api, type Profile, type Resume } from "@/lib/api";
+import { api, type Connections, type Profile, type Resume } from "@/lib/api";
 import { useMe } from "@/lib/session";
 import { ago, Btn, cn, EmptyState, IconBtn, Page, Pill, Shimmer, TableHead, Tabs } from "./ui";
-import { Input, Row, Section } from "./form";
+import { Input, Row, Section, Switch } from "./form";
 import { Menu, MenuItem } from "./ui";
 import * as I from "./icons";
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "");
-const TABS = [{ value: "application-profile", label: "Profile" }, { value: "resumes", label: "Resumes" }, { value: "billing", label: "Plan and billing" }, { value: "account", label: "Account" }];
+const TABS = [{ value: "application-profile", label: "Profile" }, { value: "resumes", label: "Resumes" }, { value: "connections", label: "Connections" }, { value: "billing", label: "Plan and billing" }, { value: "account", label: "Account" }];
 
 export function SettingsLayout() {
   const nav = useNavigate();
@@ -29,7 +35,7 @@ export function SettingsLayout() {
 }
 
 // ---------- Profile
-function ProfileSection({ s, base }: { s: (typeof SECTIONS)[number]; base: Profile }) {
+function ProfileSection({ s, base }: { s: ProfileSectionDef; base: Profile }) {
   const qc = useQueryClient();
   const [v, setV] = useState(base);
   const [e, setE] = useState<Errors>({});
@@ -54,7 +60,7 @@ export function ProfileSettings() {
   const base = data ? normalise(data) : null;
   return (
     <div className="flex flex-col gap-10">
-      {isPending || !base ? <ProfileSkeleton /> : SECTIONS.map((s) => <ProfileSection key={s.id} s={s} base={base} />)}
+      {isPending || !base ? <div className="grid gap-4"><Shimmer className="h-8 w-40" /><Shimmer className="h-[38px]" /><Shimmer className="h-[38px]" /><Shimmer className="h-[38px]" /></div> : PROFILE_SECTIONS.map((s) => <ProfileSection key={s.id} s={s} base={base} />)}
     </div>
   );
 }
@@ -251,6 +257,150 @@ export function AccountSettings() {
       </Section>
       <Section title="Log out" lead="You'll need your password to come back.">
         <div><Btn variant="danger" size="md" onClick={logout}><I.Logout />Log out</Btn></div>
+      </Section>
+    </div>
+  );
+}
+
+// ---------- Connections: email (the Inbox connection), calendar, and the browser extension.
+// Each one is a row that changes state in place: the button label morphs (Connect → Connecting → Disconnect),
+// the details slide open under the name once it's connected, and disconnecting asks once, inline.
+
+function Tile({ children, className }: { children: ReactNode; className?: string }) {
+  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-[10px] border border-grey-100 bg-white [&_img]:size-5 [&_svg]:size-5", className)}>{children}</span>;
+}
+
+/** "Disconnect" that turns into "Click again to disconnect" for 3 seconds, so it can't go by accident. */
+function Disconnect({ onConfirm, busy }: { onConfirm: () => void; busy: boolean }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t); }, [armed]);
+  return (
+    <Btn variant={armed ? "danger" : "outline"} disabled={busy} onClick={() => (armed ? onConfirm() : setArmed(true))} className="min-w-[104px]">
+      <TextMorph>{busy ? "Disconnecting" : armed ? "Click to confirm" : "Disconnect"}</TextMorph>
+    </Btn>
+  );
+}
+
+function Connection({ icon, name, about, connected, detail, busy, onConnect, onDisconnect, locked, extra }: {
+  icon: ReactNode; name: string; about: string; connected: boolean; detail?: ReactNode; busy: boolean;
+  onConnect: () => void; onDisconnect: () => void; locked?: string; extra?: ReactNode;
+}) {
+  return (
+    <motion.div layout transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }} className="flex flex-col gap-4 border-b border-grey-50 py-4 last:border-0 sm:flex-row sm:items-start">
+      <div className="flex min-w-0 flex-1 gap-3">
+        <motion.div layout="position" className="relative self-start">
+          <Tile>{icon}</Tile>
+          <AnimatePresence>
+            {connected && (
+              <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: "spring", stiffness: 600, damping: 26 }}
+                className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full bg-green-600 text-white ring-2 ring-white [&_svg]:size-2.5"><I.CheckFill /></motion.span>
+            )}
+          </AnimatePresence>
+        </motion.div>
+        <div className="min-w-0 flex-1">
+          <div className="ts-sm flex items-center gap-2 text-grey-900">{name}</div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={connected ? "on" : "off"} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3, transition: { duration: 0.1 } }} transition={{ duration: 0.2 }} className="ts-sm text-grey-500">{connected && detail ? detail : about}</motion.div>
+          </AnimatePresence>
+          <AnimatePresence initial={false}>
+            {connected && extra && (
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+                <div className="pt-3">{extra}</div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
+        {connected ? <Disconnect busy={busy} onConfirm={onDisconnect} />
+          : <Btn variant="outline" disabled={busy || !!locked} title={locked} onClick={onConnect} className="min-w-[104px]">
+              {busy && <I.Loading className="animate-spin" />}<TextMorph>{busy ? "Connecting" : "Connect"}</TextMorph>
+            </Btn>}
+      </div>
+    </motion.div>
+  );
+}
+
+export function ConnectionSettings() {
+  const qc = useQueryClient();
+  const inbox = useInbox();
+  const conns = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const proOk = useHasPlan("pro");
+  const upgrade = useUpgrade();
+  const mail = inbox.data?.connection ?? null;
+  const cal = conns.data?.calendar ?? null;
+
+  const [pendingMail, setPendingMail] = useState<"gmail" | "outlook" | null>(null);
+  const connectMail = useMutation({
+    mutationFn: api.connectInbox, onMutate: (p) => setPendingMail(p), onSettled: () => setPendingMail(null),
+    onSuccess: (d) => { qc.setQueryData(["inbox"], d); toast(`Connected ${d.connection?.email}. Iris is reading the last 60 days.`); },
+    onError: () => toast.error("Couldn't connect. Try again."),
+  });
+  const dropMail = useMutation({ mutationFn: api.disconnectInbox, onSuccess: () => { qc.invalidateQueries({ queryKey: ["inbox"] }); toast("Email disconnected"); } });
+  const sync = useRefreshInbox();
+
+  const [pendingCal, setPendingCal] = useState<"google" | "outlook" | null>(null);
+  const setConns = (d: Connections) => qc.setQueryData(["connections"], d);
+  const connectCal = useMutation({ mutationFn: api.connectCalendar, onMutate: (p) => setPendingCal(p), onSettled: () => setPendingCal(null), onSuccess: (d) => { setConns(d); toast(`Calendar connected as ${d.calendar?.email}`); } });
+  const dropCal = useMutation({ mutationFn: api.disconnectCalendar, onSuccess: (d) => { setConns(d); toast("Calendar disconnected"); } });
+  const patchCal = useMutation({ mutationFn: api.patchCalendar, onSuccess: setConns });
+
+  const mailGo = (p: "gmail" | "outlook") => (proOk ? connectMail.mutate(p) : upgrade({ need: "pro", why: "Inbox sync is on Pro. Iris reads replies from employers and keeps your tracker up to date on its own." }));
+  const mailRow = (p: "gmail" | "outlook", name: string) => {
+    const on = mail?.provider === p;
+    return (
+      <Connection key={p} icon={<img src={`/logos/${p}.svg`} alt="" />} name={name}
+        about={proOk ? "Read-only. Only emails from companies you applied to are kept." : "Read-only. Included in Pro and Max."}
+        connected={on} detail={on ? `${mail!.email} · checked ${ago(mail!.lastSyncAt)}` : undefined}
+        busy={pendingMail === p || (on && dropMail.isPending)} locked={mail && !on ? `Disconnect ${mail.provider === "gmail" ? "Gmail" : "Outlook"} first` : undefined}
+        onConnect={() => mailGo(p)} onDisconnect={() => dropMail.mutate()}
+        extra={on && (
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="ts-xs tabular-nums text-grey-400">{mail!.scanned.toLocaleString()} emails checked · {mail!.matched} about your applications</span>
+            <Btn variant="ghost" onClick={() => sync.mutate()} disabled={sync.isPending}><I.Refresh3 className={cn(sync.isPending && "animate-spin")} /><TextMorph>{sync.isPending ? "Checking" : "Check now"}</TextMorph></Btn>
+          </div>
+        )} />
+    );
+  };
+  const calRow = (p: "google" | "outlook", name: string, icon: ReactNode) => {
+    const on = cal?.provider === p;
+    return (
+      <Connection key={p} icon={icon} name={name} about="Interviews Iris finds in your email are added for you."
+        connected={on} detail={on ? `${cal!.email} · since ${date(cal!.connectedAt)}` : undefined}
+        busy={pendingCal === p || (on && dropCal.isPending)} locked={cal && !on ? "Disconnect your other calendar first" : undefined}
+        onConnect={() => connectCal.mutate(p)} onDisconnect={() => dropCal.mutate()}
+        extra={on && (
+          <label className="ts-sm flex items-center gap-3 text-grey-700">
+            <Switch checked={cal!.addInterviews} onChange={(v) => patchCal.mutate({ addInterviews: v })} label="Add interviews automatically" />
+            <TextMorph>{cal!.addInterviews ? "Adding interviews automatically" : "Interviews are not added"}</TextMorph>
+          </label>
+        )} />
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-10">
+      <Section title="Email" lead="So Iris can spot interview invites, rejections and offers, and update your tracker for you. Connect one inbox.">
+        {inbox.isPending ? <Shimmer className="h-[150px]" /> : <div className="flex flex-col">{mailRow("gmail", "Gmail")}{mailRow("outlook", "Outlook")}</div>}
+      </Section>
+      <Section title="Calendar" lead="Interviews go straight into your calendar with the meeting link, so nothing gets double-booked.">
+        {conns.isPending ? <Shimmer className="h-[150px]" /> : (
+          <div className="flex flex-col">
+            {calRow("google", "Google Calendar", <img src="/logos/google-calendar.svg" alt="" />)}
+            {calRow("outlook", "Outlook Calendar", <img src="/logos/outlook.svg" alt="" />)}
+          </div>
+        )}
+      </Section>
+      <Section title="Browser" lead="For sites that need you signed in, Iris applies through the extension in your own browser.">
+        <div className="flex flex-col gap-4 py-1 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 gap-3">
+            <Tile><img src="/logos/chrome.svg" alt="" /></Tile>
+            <div className="min-w-0"><div className="ts-sm text-grey-900">Chrome extension</div><div className="ts-sm text-grey-500">Fills forms you open yourself, and applies where a login is needed.</div></div>
+          </div>
+          <a href="https://chromewebstore.google.com" target="_blank" rel="noreferrer" className="ml-[52px] sm:ml-0">
+            <Btn variant="outline" tabIndex={-1} className="min-w-[104px]">Get it<I.ArrowRightUp /></Btn>
+          </a>
+        </div>
       </Section>
     </div>
   );

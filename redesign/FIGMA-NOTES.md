@@ -92,10 +92,70 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 - **Links** (Figma node 1326:7242): every external link is a `LinkPill`. It has a Light Blue/50 fill, a 0.6px Light Blue/100 border, r6 and 2/2/2/6 padding. The text is Light Blue/600 with a dotted Light Blue/400 underline, followed by a 16px arrow. By default it shows the site's domain (e.g. `raycast.com`), not "Open website". It's used for the Matches posting, the Applications panel and board, the Schedule meeting link, and a new Posting column in Find jobs. `sky-100` (#cce8ff) was added for the border. Company names under job titles are plain text now, so there's only one link style.
 - **Collapsed sidebar** (Figma Sidebar, Property 1=Collapsed): the collapse button now turns the sidebar into a 59px rail instead of hiding it. The rail has the logo, then 32×32 icon rows (Grey/50 when active), with a 1px Grey/100 rule in place of the "Tools" heading. The footer icons are Grey/300 and the avatar sits in a 34px tile; the account menu still opens from it. Figma doesn't show how to expand the rail again, so hovering the logo swaps it for the sidebar icon and clicking it expands. Each icon has its label as a tooltip. The choice is remembered (`localStorage iris-v2-rail`). The "Teams" group in the component isn't in the product, so it's left out.
 
+- **Landing page** (`src/v2/Landing.tsx`, `/` and `/pricing` in Suggested). Figma has no landing frame. The page uses the app's tokens, text styles and components, and takes its structure from hoplite.sh, which you pointed to:
+  - A purple announcement bar.
+  - A sticky nav that gains a white background once you scroll.
+  - A left-aligned hero over soft purple light.
+  - A framed product shot. This is the real Matches layout: the collapsed rail, the Autopilot strip, the table and the match panel. You can click rows, and a reply card overlaps it.
+  - An inputs → work → results diagram on Grey/25: the resume, rules and answer bank feed an "Applying" card with status pills, which leads to a receipt and sorted replies.
+  - Three feature cards, each with a slice of real UI.
+  - One dark trust panel.
+  - The plan cards from Settings.
+  - FAQ, a closing call, and a footer that ends on a large Grey/50 "iris" wordmark.
+
+  Two changes from the reference:
+  - The display headings use Open Runde at 36–56px. The app's largest style is 24px (`ts-title`), so these are the one size step added for marketing.
+  - The sample companies are fictional, so they show initials. A logo lookup would fetch favicons from real domains that share the name.
+
+- **Sign up, log in and onboarding** (`src/v2/Auth.tsx`, `src/v2/Onboarding.tsx`, `src/v2/profile-fields.tsx`). Figma has none of these, so they use the landing page's language:
+  - Auth is a split screen: the form on white on the left; on wide screens, a Grey/25 panel on the right with the purple light, a headline, and two product cards (this morning's matches and a reply). On phones only the form shows.
+  - Fields use the new `Field` (label, Optional tag, hint or a red error that clears as you type) and the 38px inputs. Password has show/hide, and sign-up turns the "8 to 20 characters" hint green once it fits.
+  - Sign-up now logs you straight in and starts onboarding. Before, it sent you back to the log-in page to type the same details again.
+  - Onboarding: one frame for all three steps. Wordmark and Log out on top, a named track (Resume · Profile · Your search) in Purple/400, a left-aligned 28px title, and one sticky action bar at the bottom.
+  - Profile is four sections, one at a time inside a bordered card, with a section stepper. The ids, fields and validation are the shared ones from `components/profile-form`; only the inputs are new. Yes/no questions became a `Segment` control instead of radio buttons.
+  - The search step shows a live Autopilot sentence ("Every morning Iris will look for…") so you can see what your answers mean.
+  - `/setup/search` moved outside the route guards. Saving the profile finishes onboarding, which made the onboarding guard send you to Overview before you ever saw the search step. The step now checks sign-in itself.
+
+- **Charts** (`src/v2/charts.tsx`, used by Analytics). Two shapes:
+  - `PairBars`: horizontal bars, a strong bar with its light tint under it (for example sent over replies), on dashed Grey/100 gridlines.
+  - `LineChart`: smooth lines, the first one with a soft fill.
+
+  Both use the same dark tooltip (`Tip`): Grey/900, r10, a swatch per row, the value in white and its meaning in Grey/400. It glides between points and the numbers morph (torph). Hovering a bar dims the other rows and rings the end of the hovered bar. The line chart snaps a dashed guide to the nearest week, and arrow keys move it.
+
+  Analytics now has a range switch (4 weeks / 12 weeks / 6 months) that drives everything, with stat numbers that morph when it changes. Ticks are whole numbers, because these are counts.
+- **Motion and torph.** `torph` (TextMorph) morphs short labels in place: button states ("Connect" → "Connecting", "Continue" → "Save and continue"), tab counts, tooltip values and stat numbers. It keeps text on one line, so it's never used on wrapping text; headlines and descriptions crossfade instead. Tabs and Segment now slide their selection pill instead of jumping.
+- **Landing demos.** These only play while on screen, stop under reduced motion, and the product shot hands over to you on the first click.
+  - Product shot: a cursor approves matches one by one, rows leave, the tab counts morph, and new replies land.
+  - "How it works": the Applying card works through its queue, the progress and count follow, replies arrive one at a time, and the dashed connectors drift.
+  - Feature cards: Apply presses row by row; replies go from "Reading" to their label.
+- **Auth and onboarding motion.**
+  - The sign-in panel's matches keep applying and replies rotate.
+  - Log in ⇄ sign up crossfades while the panel stays put.
+  - Onboarding: the current step's bar fills on arrival, and fields arrive one after another (`.rise-in`).
+- **Settings → Connections** (`/settings/connections`, Suggested only):
+  - Email: Gmail or Outlook, using the existing Inbox connect API, Pro-gated like Inbox. Shows "Check now" and a count of emails checked.
+  - Calendar: Google or Outlook, plus a switch to add interviews automatically. This is a proposed API, mock only: `GET /connections`, `POST/PATCH/DELETE /connections/calendar`.
+  - Browser: the Chrome extension link.
+
+  Connecting morphs the button, adds a green check badge to the icon, and slides the details open. Disconnect asks once, inline ("Click to confirm" for 3 seconds), instead of a dialog.
+
+- **Weekly line on Liveline** (`WeekLine` in `charts.tsx`). Liveline draws monotone curves: they bend between weeks but never overshoot.
+  - It's a live chart, so week i is placed at now − (n−1−i) weeks and the range switch only changes `window`. Switching ranges zooms instead of redrawing.
+  - Liveline's own text readout is pushed off-canvas (`tooltipY`) and its series chips are hidden. Hovering shows the same black `Tip`, anchored on the week's own point.
+  - Its axis labels use Liveline's monospace font; there's no prop to change that.
+- **Overview bars hover like the other charts** (`Columns` in `charts.tsx`): the hovered bar darkens, the rest dim, and the same black `Tip` glides between bars.
+- **Week labels are ranges**: chart cards say "Nov 2 – Nov 8" (`weekRange`), not "Week of …".
+- **Brand logos, not icons** (`public/logos/*.svg`, colour marks from the Iconify `logos` set: Google Meet, Zoom, Microsoft Teams, Google Calendar, Chrome).
+  - Online interviews read the app from the meeting link (`meetingApp` / `interviewFormat` in `ui.tsx`) and show its name and logo instead of "Video". Other links show "Online meeting".
+  - Connections uses the Google Calendar and Chrome logos.
+- **Sidebar collapse animates.**
+  - The width eases 260 ⇄ 59 on the drawer curve `cubic-bezier(0.32, 0.72, 0, 1)` over 280ms. The full sidebar keeps 260px inside, so labels are clipped, not squeezed.
+  - The leaving layout fades out in 100ms; the arriving one fades in with a 2px blur. Clipping is only on while it moves, so the account menu can still open over the page from the rail.
+  - Instant under reduced motion.
+
 **Still on the old components (next iteration)**
-1. Profile fields in Settings: they come from `components/profile-form`, which onboarding shares, so they're wrapped in v2 sections but the inputs are still the old ones (they do pick up the purple accent).
-2. The Apply-by-link sheet and the "Answer" sheet for blocked applications still use the old Sheet, not the right panel.
-3. Admin usage isn't part of this build yet.
+1. The Apply-by-link sheet and the "Answer" sheet for blocked applications still use the old Sheet, not the right panel.
+2. Admin usage isn't part of this build yet.
 
 **Phase 3: things the design implies that need product or API work**
 1. **Dark mode.** The popover asks for it. The `Tokens` collection already separates roles from primitives, so it's a second mode for `strong / sub / soft / surface / layer`.
@@ -108,7 +168,6 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 **Phase 4: polish**
 - Keyboard: J/K to move through rows, Enter opens the panel, Esc closes it, A/S to apply or skip a match
 - Hover previews on calendar logos; drag interviews to reschedule
-- Collapsed sidebar state (the Figma component has an "Expanded" property, so a collapsed variant probably exists)
 - Mobile: a 393-wide pass like the NextLynx mobile rules
 
 ---
@@ -122,5 +181,9 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 - `src/v2/Shell.tsx`, `Overview.tsx`, `Matches.tsx`, `Applications.tsx`, `Inbox.tsx`, `Schedule.tsx`
 - `src/v2/Autopilot.tsx`, `Answers.tsx`, `JobSearch.tsx`, `Analytics.tsx`, `Settings.tsx`, `Feedback.tsx`
 - `src/v2/form.tsx`: shared form pieces
+- `src/v2/Landing.tsx`: landing and pricing pages
+- `src/v2/Auth.tsx`, `src/v2/Onboarding.tsx`: sign up, log in, and the three onboarding steps
+- `src/v2/charts.tsx`: PairBars, WeekLine (Liveline), Columns (Overview bars), Tip, Legend
+- `src/v2/profile-fields.tsx`: the application profile sections (onboarding and Settings → Profile)
 - `src/App.tsx`: `ByBuild` routing, `/schedule`, and `/interviews` → `/schedule` in Suggested
 - `src/lib/api.ts`, `mock/mock-api.ts`: delete routes for mail and cover letters

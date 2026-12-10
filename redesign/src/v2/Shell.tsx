@@ -1,7 +1,7 @@
 // The Suggested build's shell, from the Figma "Sidebar" component (Property 1=Expanded):
 // 260 wide, Grey/25, 12px padding, 16px between groups, 32px nav rows, 16px icons, Inter sm.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -128,7 +128,7 @@ function Account({ compact }: { compact?: boolean }) {
   );
 }
 
-/** Not in the Figma: the design-review switch (sample data) live at the bottom of the account menu. */
+/** Not in the Figma: the design-review switch (sample data) lives at the bottom of the account menu. */
 function ReviewControls() {
   const qc = useQueryClient();
   const state = useQuery({ queryKey: ["lab-data"], queryFn: api.labData, select: (r) => r.data });
@@ -231,6 +231,8 @@ export default function Shell() {
   const [drawer, setDrawer] = useState(false);
   const [hidden, setHiddenState] = useState(() => localStorage.getItem("iris-v2-rail") === "1");
   const setHidden = (v: boolean) => { setHiddenState(v); localStorage.setItem("iris-v2-rail", v ? "1" : "0"); };
+  const [moving, setMoving] = useState(false);
+  const reduce = useReducedMotion();
   const { pathname } = useLocation();
   const nav = useNavigate();
   useEffect(() => setDrawer(false), [pathname]);
@@ -242,9 +244,21 @@ export default function Shell() {
 
   return (
     <div className="v2 flex h-svh overflow-hidden">
-      <aside className={cn("hidden shrink-0 border-r border-grey-100 bg-grey-25 lg:block", hidden ? "w-[59px]" : "w-[260px]")}>
-        {hidden ? <Rail onExpand={() => setHidden(false)} /> : <Sidebar onCollapse={() => setHidden(true)} />}
-      </aside>
+      {/* Collapse / expand: the width moves on the drawer curve while the full sidebar keeps its 260px inside,
+          so labels are clipped rather than squeezed; the leaving layout fades out fast, the arriving one fades in
+          with a touch of blur once the width is mostly there. Clipping is on only while it moves, so the account
+          menu can still spill out of the rail. */}
+      <motion.aside initial={false} animate={{ width: hidden ? 59 : 260 }} transition={{ duration: reduce ? 0 : 0.28, ease: [0.32, 0.72, 0, 1] }}
+        onAnimationStart={() => setMoving(true)} onAnimationComplete={() => setMoving(false)}
+        className={cn("relative hidden shrink-0 border-r border-grey-100 bg-grey-25 lg:block", moving && "overflow-hidden")}>
+        <AnimatePresence initial={false}>
+          <motion.div key={hidden ? "rail" : "side"} className={cn("absolute inset-y-0 left-0", hidden ? "w-[59px]" : "w-[260px]")}
+            initial={{ opacity: 0, filter: "blur(2px)" }} animate={{ opacity: 1, filter: "blur(0px)", transition: { duration: reduce ? 0 : 0.18, delay: reduce ? 0 : 0.08, ease: [0.23, 1, 0.32, 1] } }}
+            exit={{ opacity: 0, filter: "blur(2px)", transition: { duration: reduce ? 0 : 0.1 } }}>
+            {hidden ? <Rail onExpand={() => setHidden(false)} /> : <Sidebar onCollapse={() => setHidden(true)} />}
+          </motion.div>
+        </AnimatePresence>
+      </motion.aside>
       <AnimatePresence>
         {drawer && (
           <div className="fixed inset-0 z-50 lg:hidden">

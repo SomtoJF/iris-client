@@ -1,14 +1,12 @@
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { UpgradeProvider } from "./components/billing";
 import { RequireApp, RequireOnboarding } from "./lib/session";
-import Home from "./pages/marketing/Home";
-import { AuthLayout, Login, Signup, Demo } from "./pages/auth/Auth";
-import ResumeStep from "./pages/onboarding/ResumeStep";
-import ProfileStep from "./pages/onboarding/ProfileStep";
-import SearchStep from "./pages/onboarding/SearchStep";
+import { Demo } from "./pages/auth/Auth";
 import Privacy from "./pages/marketing/Privacy";
 import Terms from "./pages/marketing/Terms";
-import Pricing from "./pages/marketing/Pricing";
+import Landing, { LandingPricing } from "./v2/Landing";
+import { AuthLayout, Login, Signup } from "./v2/Auth";
+import { ResumeStep, ProfileStep, SearchStep } from "./v2/Onboarding";
 import NotFound from "./pages/NotFound";
 import V2Shell from "./v2/Shell";
 import V2Overview from "./v2/Overview";
@@ -30,11 +28,11 @@ export default function App() {
   return (
     <UpgradeProvider>
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route path="/" element={<Landing />} />
       <Route path="/demo" element={<Demo />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
-      <Route path="/pricing" element={<Pricing />} />
+      <Route path="/pricing" element={<LandingPricing />} />
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
@@ -43,8 +41,9 @@ export default function App() {
         <Route path="/onboarding/resume" element={<ResumeStep />} />
         <Route path="/onboarding/application" element={<ProfileStep />} />
       </Route>
+      {/* Outside the guards: saving the profile finishes onboarding, and either guard would bounce this step. It checks sign-in itself. */}
+      <Route path="/setup/search" element={<SearchStep />} />
       <Route element={<RequireApp />}>
-        <Route path="/setup/search" element={<SearchStep />} />
         <Route element={<V2Shell />}>
           <Route path="/dashboard" element={<V2Overview />} />
           <Route path="/job-search" element={<V2JobSearch />} />
@@ -62,6 +61,7 @@ export default function App() {
           <Route path="/settings" element={<V2Settings.SettingsLayout />}>
             <Route path="application-profile" element={<V2Settings.ProfileSettings />} />
             <Route path="resumes" element={<V2Settings.ResumeSettings />} />
+            <Route path="connections" element={<V2Settings.ConnectionSettings />} />
             <Route path="account" element={<V2Settings.AccountSettings />} />
             <Route path="billing" element={<V2Settings.BillingSettings />} />
           </Route>

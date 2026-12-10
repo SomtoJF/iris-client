@@ -34,6 +34,8 @@ function seed(d: DataState) {
     inbox: { connection: filled ? clone(F.inboxConnection) : null, messages: filled ? clone(F.inboxMessages) : [] } as { connection: any; messages: any[] },
     interviews: filled ? clone(F.interviews) : [],
     billing: clone(filled ? F.billing : F.freeBilling) as any,
+    // proposed: calendar connection, so interviews land in your calendar
+    calendar: (filled ? { provider: "google", email: "ada.okafor@gmail.com", connectedAt: new Date(Date.now() - 20 * 864e5).toISOString(), addInterviews: true } : null) as any,
   };
 }
 
@@ -215,6 +217,16 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     else { const a = db.answers.find((x) => x.id === mm![1]); if (a) Object.assign(a, body, { source: "you" }); }
     return send(res, 200, {});
   }
+
+  // ---- suggested: connections (calendar; email lives under /inbox)
+  if (key === "GET /connections") return send(res, 200, { data: { calendar: db.calendar } });
+  if (key === "POST /connections/calendar") {
+    await new Promise((r) => setTimeout(r, 900));
+    db.calendar = { provider: body.provider ?? "google", email: body.provider === "outlook" ? "ada.okafor@outlook.com" : "ada.okafor@gmail.com", connectedAt: new Date().toISOString(), addInterviews: true };
+    return send(res, 200, { data: { calendar: db.calendar } });
+  }
+  if (key === "PATCH /connections/calendar") { if (db.calendar) Object.assign(db.calendar, body); return send(res, 200, { data: { calendar: db.calendar } }); }
+  if (key === "DELETE /connections/calendar") { db.calendar = null; return send(res, 200, { data: { calendar: null } }); }
 
   // ---- suggested: inbox sync
   if (key === "GET /inbox") return send(res, 200, { data: db.inbox });
