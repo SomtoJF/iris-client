@@ -17,15 +17,15 @@ import * as I from "./icons";
 // ---------- Layout
 
 const RUN = [
-  { title: "Product Designer", company: "Tessera", state: "applied" },
-  { title: "Senior Product Designer", company: "Northwind", state: "applied" },
-  { title: "UX Designer, Payments", company: "Quarry", state: "processing" },
+  { title: "Product Designer", company: "Raycast", state: "applied" },
+  { title: "Product Designer, Payments", company: "Wise", state: "applied" },
+  { title: "Senior UX Designer", company: "Moniepoint", state: "processing" },
 ] as const;
 
 const REPLY_CARDS = [
-  { company: "Halcyon", subject: "Interview: Product Designer, Growth", kind: "interview" as const },
-  { company: "Kestrel", subject: "Your offer from Kestrel", kind: "offer" as const },
-  { company: "Quarry", subject: "Quick question about your application", kind: "reply" as const },
+  { company: "Stripe", subject: "Next step: chat with our design manager", kind: "interview" as const },
+  { company: "Paystack", subject: "Your offer from Paystack", kind: "offer" as const },
+  { company: "GitHub", subject: "Quick question about your application", kind: "reply" as const },
 ];
 
 /** The right panel keeps working while you type: rows finish applying one by one, and replies arrive. */

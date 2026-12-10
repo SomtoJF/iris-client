@@ -32,8 +32,9 @@ const FOOT: Item[] = [
   { to: "/feedback", label: "Feedback", icon: <I.ThumbUp2 />, active: <I.ThumbUp2Active /> },
 ];
 
-function NavItem({ item, onNavigate, quiet }: { item: Item; onNavigate?: () => void; quiet?: boolean }) {
-  const { pathname } = useLocation();
+function NavItem({ item, onNavigate, quiet, at }: { item: Item; onNavigate?: () => void; quiet?: boolean; at?: string }) {
+  const here = useLocation().pathname;
+  const pathname = at ?? here;
   const section = "/" + item.to.split("/")[1];
   const on = pathname === item.to || (section !== "/dashboard" && pathname.startsWith(section));
   return (
@@ -186,7 +187,8 @@ function Rail({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-function Sidebar({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollapse?: () => void }) {
+/** `at` pins the current page (the landing shows the sidebar as it looks on a given page). */
+export function Sidebar({ onNavigate, onCollapse, at }: { onNavigate?: () => void; onCollapse?: () => void; at?: string }) {
   const nav = useNavigate();
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-3">
@@ -200,11 +202,11 @@ function Sidebar({ onNavigate, onCollapse }: { onNavigate?: () => void; onCollap
           {onCollapse && <IconBtn label="Hide sidebar" onClick={onCollapse}><I.SidebarClose /></IconBtn>}
         </div>
       </div>
-      <nav aria-label="App" className="grid gap-0.5">{MAIN.map((i) => <NavItem key={i.to} item={i} onNavigate={onNavigate} />)}</nav>
-      <Group label="Tools">{TOOLS.map((i) => <NavItem key={i.to} item={i} onNavigate={onNavigate} />)}</Group>
+      <nav aria-label="App" className="grid gap-0.5">{MAIN.map((i) => <NavItem key={i.to} item={i} onNavigate={onNavigate} at={at} />)}</nav>
+      <Group label="Tools">{TOOLS.map((i) => <NavItem key={i.to} item={i} onNavigate={onNavigate} at={at} />)}</Group>
       <div className="min-h-4 flex-1" />
       <nav aria-label="More" className="grid gap-0.5">
-        {FOOT.map((i) => <NavItem key={i.to} item={i} onNavigate={onNavigate} quiet />)}
+        {FOOT.map((i) => <NavItem key={i.to} item={i} onNavigate={onNavigate} quiet at={at} />)}
         <a href="https://chromewebstore.google.com" target="_blank" rel="noreferrer"
           className="ts-sm flex h-8 items-center gap-2 rounded-[8px] px-2 text-grey-700 transition-colors hover:bg-grey-50/60 hover:text-grey-900 [&_svg]:size-4">
           <I.Plugin2 className="text-grey-300" /><span className="flex-1 truncate">Get the Chrome Extension</span><I.ArrowRightUp className="text-grey-400" />

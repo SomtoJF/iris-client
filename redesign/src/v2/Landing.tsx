@@ -4,21 +4,26 @@
 // diagram, three cards with real UI in them, a dark trust panel, and a footer that ends on a big faint wordmark.
 // Every piece of "product" on the page is built from the same components the app uses.
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { QueryClient } from "@tanstack/react-query";
 import { TextMorph } from "torph/react";
 import { Link } from "react-router";
 import { PLANS, type Interval } from "@/components/billing";
-import { companyTint } from "@/lib/format";
 import { Rise } from "@/ui";
-import { APP_STATUS, AutopilotStrip, cn, Detail, IrisMark, MAIL, PanelSection, Pill, TableHead, Tabs } from "./ui";
+import type { Match, MailMessage } from "@/lib/api";
+import { APP_STATUS, cn, Detail, interviewFormat, IrisMark, LinkPill, Logo, MAIL, Pill, Tabs } from "./ui";
+import Matches, { Confidence } from "./Matches";
+import Inbox from "./Inbox";
+import Schedule from "./Schedule";
+import Answers from "./Answers";
+import { ANSWERS, demoClient, INCOMING, INTERVIEWS, MAILS, MATCHES, NEW_INTERVIEW, Screen, spot } from "./screens";
 import * as I from "./icons";
 
 // ---------- Small pieces
 
-/** Company initial on its tint. The sample companies are fictional, so no logo lookup (it would hit real domains). */
+/** The company's logo. Sample companies are real ones (the demo account's), with logos shipped in /logos. */
 export function Mono({ name, size = 32 }: { name: string; size?: 20 | 24 | 32 }) {
-  const t = companyTint(name);
-  return <span aria-hidden className="grid shrink-0 place-items-center font-semibold" style={{ width: size, height: size, borderRadius: size === 20 ? 5 : 8, background: t.bg, color: t.fg, fontSize: size * 0.42 }}>{name[0]}</span>;
+  return <Logo name={name} size={size} />;
 }
 
 const BTN = "ts-sm inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-3.5 transition-[background-color,transform] duration-150 active:scale-[0.98] [&_svg]:size-4";
@@ -138,28 +143,7 @@ function Hero() {
   );
 }
 
-// ---------- The product shot: Matches with a match open, built from the app's own pieces
-
-const MATCHES = [
-  { title: "Product Designer", company: "Tessera", where: "Remote (Europe)", pay: "€95k – €120k", fit: 94 },
-  { title: "Senior Product Designer", company: "Northwind", where: "London, UK", pay: "£80k – £95k", fit: 89 },
-  { title: "UX Designer, Payments", company: "Quarry", where: "Remote", pay: "Not listed", fit: 83 },
-  { title: "Design Engineer", company: "Lumen Labs", where: "Berlin, DE", pay: "€85k – €100k", fit: 76 },
-  { title: "Brand & Product Designer", company: "Oriel", where: "New York, US", pay: "$150k – $180k", fit: 72 },
-];
-const fitTone = (f: number) => (f >= 85 ? "text-green-600" : f >= 75 ? "text-grey-900" : "text-orange-600");
-
-function RailIcons() {
-  const items = [<I.ProcessActive />, <I.MatchesActive />, <I.Suitcase />, <I.Inbox />, <I.CalendarMonth />];
-  return (
-    <div className="flex w-[59px] shrink-0 flex-col items-center gap-4 border-r border-grey-100 bg-grey-25 py-3 max-md:hidden">
-      <span className="grid size-8 place-items-center"><IrisMark className="size-5" /></span>
-      <div className="grid gap-0.5">{items.map((ic, i) => <span key={i} className={cn("grid size-8 place-items-center rounded-[8px] [&_svg]:size-4", i === 1 ? "bg-grey-50 text-grey-900" : "text-grey-400")}>{ic}</span>)}</div>
-      <div className="h-px w-8 bg-grey-100" />
-      <div className="grid gap-0.5">{[<I.Autopilot />, <I.Document3 />, <I.FindJobs />].map((ic, i) => <span key={i} className="grid size-8 place-items-center text-grey-400 [&_svg]:size-4">{ic}</span>)}</div>
-    </div>
-  );
-}
+// ---------- The product shot: the real Matches page, using itself
 
 /** Runs `step` every `ms` while `on`. */
 export function useLoop(step: () => void, ms: number, on: boolean) {
@@ -177,129 +161,60 @@ function Cursor({ x, y, down }: { x: number; y: number; down: boolean }) {
     </motion.svg>
   );
 }
+type Cur = { x: number; y: number; down: boolean; show: boolean };
+const HIDDEN: Cur = { x: 0, y: 0, down: false, show: false };
+const CursorLayer = ({ cur }: { cur: Cur }) => (
+  <AnimatePresence>{cur.show && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><Cursor x={cur.x} y={cur.y} down={cur.down} /></motion.div>}</AnimatePresence>
+);
+
+/** The smallest element inside `root`'s page that shows `text`. */
+function byText(root: HTMLElement | null, text: string, sel = "*") {
+  const all = [...(root?.querySelectorAll(`main ${sel}`) ?? [])].filter((e) => e.textContent?.includes(text));
+  return all.find((e) => ![...e.children].some((c) => c.textContent?.includes(text))) ?? null;
+}
 
 const REPLIES = [
-  { company: "Halcyon", subject: "Interview: Product Designer, Growth", kind: "interview" as const, note: "Added to Schedule" },
-  { company: "Kestrel", subject: "Your offer from Kestrel", kind: "offer" as const, note: "Moved to Offers" },
-  { company: "Quarry", subject: "Quick question about your application", kind: "reply" as const, note: "Needs you" },
+  { company: "Stripe", subject: "Next step: chat with our design manager", kind: "interview" as const },
+  { company: "Paystack", subject: "Your offer from Paystack", kind: "offer" as const },
+  { company: "GitHub", subject: "Quick question about your application", kind: "reply" as const },
 ];
 
 /**
- * Matches, playing itself while it's on screen: the cursor picks the top match, presses Apply, the row
- * leaves, the tab counts morph, and every so often a reply lands. Any hover or click hands it to you.
+ * The real Matches page with the demo account's matches. While it's on screen the cursor applies to the
+ * best match, the row leaves To review and the Applied count goes up, exactly as it does in the app.
  */
 function ProductShot() {
+  const qc = useMemo(demoClient, []);
   const frame = useRef<HTMLDivElement>(null);
-  const apply = useRef<HTMLSpanElement>(null);
-  const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const inView = useInView(frame, { amount: 0.4 });
   const reduce = useReducedMotion();
-  const [yours, setYours] = useState(false);
-  const [left, setLeft] = useState(MATCHES.map((_, i) => i));
-  const [sel, setSel] = useState(0);
-  const [applied, setApplied] = useState(12);
-  const [cur, setCur] = useState({ x: 0, y: 0, down: false, show: false });
-  const [reply, setReply] = useState(0);
-  const playing = inView && !yours && !reduce;
-  const m = MATCHES[sel];
-  const tick = useRef(0);
-
-  const at = (el: Element | null | undefined, dx = 0.5, dy = 0.5) => {
-    const f = frame.current?.getBoundingClientRect(), r = el?.getBoundingClientRect();
-    return f && r ? { x: r.left - f.left + r.width * dx, y: r.top - f.top + r.height * dy } : { x: 0, y: 0 };
-  };
-
-  // Three beats per approval: point at the row, move to Apply, click.
+  const [cur, setCur] = useState<Cur>(HIDDEN);
+  const beat = useRef(0);
   useLoop(() => {
-    const beat = tick.current++ % 3;
-    if (!left.length) { setLeft(MATCHES.map((_, i) => i)); setSel(0); setApplied(12); return; }
-    const first = left[0];
-    if (beat === 0) { setSel(first); setCur({ ...at(rows.current[first], 0.35, 0.6), down: false, show: true }); }
-    if (beat === 1) setCur({ ...at(apply.current, 0.4, 0.6), down: false, show: true });
-    if (beat === 2) {
-      setCur((c) => ({ ...c, down: true }));
-      setTimeout(() => {
-        setCur((c) => ({ ...c, down: false }));
-        setLeft((l) => l.slice(1)); setApplied((n) => n + 1);
-        if (left.length > 1) setSel(left[1]);
-        if (first % 2 === 1) setReply((r) => r + 1);
-      }, 160);
+    const list = qc.getQueryData<Match[]>(["matches"]) ?? [];
+    const next = list.filter((m) => m.status === "new").sort((a, b) => b.fit - a.fit)[0];
+    if (!next || list.filter((m) => m.status === "approved").length >= 4) {
+      setCur(HIDDEN); beat.current = 0; qc.setQueryData(["matches"], MATCHES()); return;
     }
-  }, 1100, playing);
-  useEffect(() => { if (!playing) setCur((c) => ({ ...c, show: false })); }, [playing]);
-
-  const take = () => { if (!yours) { setYours(true); setLeft(MATCHES.map((_, i) => i)); setApplied(12); } };
-  const r = REPLIES[reply % REPLIES.length];
+    const row = byText(frame.current, next.title + next.companyName, '[role="button"]') ?? byText(frame.current, next.companyName)?.closest('[role="button"]');
+    const btn = [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Apply");
+    const b = beat.current++ % 3;
+    if (b === 0) { const p = spot(frame.current, row, 0.28, 0.55); p && setCur({ ...p, down: false, show: true }); }
+    if (b === 1) { const p = spot(frame.current, btn, 0.45, 0.6); p && setCur({ ...p, down: false, show: true }); }
+    if (b === 2) {
+      setCur((c) => ({ ...c, down: true }));
+      setTimeout(() => { setCur((c) => ({ ...c, down: false })); qc.setQueryData<Match[]>(["matches"], (l) => l?.map((m) => m.id === next.id ? { ...m, status: "approved" } : m)); }, 160);
+    }
+  }, 1000, inView && !reduce);
+  useEffect(() => { if (!inView) setCur(HIDDEN); }, [inView]);
 
   return (
     <Rise className="relative mx-auto mt-16 max-w-[1200px] px-5 sm:px-8">
-      <div ref={frame} onPointerDown={take} className="relative rounded-[24px] bg-grey-50/70 p-2 ring-1 ring-grey-100 sm:p-3">
-        <div className="flex h-[560px] overflow-hidden rounded-[16px] border border-grey-100 bg-white text-left shadow-[0_24px_60px_-30px_rgba(0,0,0,0.25)] max-sm:h-auto">
-          <RailIcons />
-          <div className="min-w-0 flex-1 overflow-hidden px-6 py-6 max-sm:px-4">
-            <div className="ts-title text-grey-900">Matches</div>
-            <div className="mt-5"><AutopilotStrip icon={<I.Autopilot />}>Autopilot checked 2 hours ago for <b className="font-medium text-purple-600">Product Designer, Senior Product Designer</b> in Remote, London</AutopilotStrip></div>
-            <div className="mt-5 flex gap-1">
-              {([["To review", left.length], ["Applied", applied], ["Skipped", 3]] as const).map(([l, n], i) => (
-                <span key={l} className={cn("ts-sm flex h-8 items-center gap-1.5 rounded-[10px] px-2.5", i === 0 ? "bg-grey-50 text-grey-900" : "text-grey-500")}>{l}<span className="tabular-nums text-grey-400"><TextMorph>{String(n)}</TextMorph></span></span>
-              ))}
-            </div>
-            <div className="mt-4">
-              <TableHead className="grid grid-cols-[minmax(0,1fr)_150px_70px] max-lg:grid-cols-[minmax(0,1fr)_70px]"><span className="px-2">Role</span><span className="px-2 max-lg:hidden">Location</span><span className="px-2">Fit</span></TableHead>
-              <AnimatePresence initial={false} mode="popLayout">
-                {left.map((i) => { const row = MATCHES[i]; return (
-                  <motion.button layout key={row.company} ref={(el) => { rows.current[i] = el; }} type="button" onClick={() => setSel(i)}
-                    initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 24, transition: { duration: 0.22 } }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                    className={cn("grid h-[60px] w-full grid-cols-[minmax(0,1fr)_150px_70px] items-center border-b border-grey-50 px-2 text-left transition-colors max-lg:grid-cols-[minmax(0,1fr)_70px]", sel === i ? "bg-grey-25" : "hover:bg-grey-25/60")}>
-                    <span className="flex min-w-0 items-center gap-3 px-2"><Mono name={row.company} /><span className="min-w-0"><span className="ts-sm block truncate text-grey-900">{row.title}</span><span className="ts-sm block truncate text-grey-400">{row.company}</span></span></span>
-                    <span className="ts-sm flex items-center gap-1.5 truncate px-2 text-grey-600 max-lg:hidden"><I.Location className="size-4 shrink-0 text-grey-400" />{row.where}</span>
-                    <span className={cn("ts-sm px-2 tabular-nums", fitTone(row.fit))}>{row.fit}%</span>
-                  </motion.button>
-                ); })}
-              </AnimatePresence>
-              {!left.length && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="ts-sm flex h-[120px] flex-col items-center justify-center gap-1 text-grey-500">
-                  <I.CheckFill className="size-5 text-green-600" />All caught up. Iris checks again tomorrow morning.
-                </motion.div>
-              )}
-            </div>
-          </div>
-          <aside className="flex w-[360px] shrink-0 flex-col gap-5 border-l border-grey-100 p-5 max-lg:hidden">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={sel} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="flex flex-col gap-5">
-                <div className="flex items-center gap-3"><Mono name={m.company} /><div className="min-w-0"><div className="ts-md-bold truncate text-grey-900">{m.title}</div><div className="ts-sm text-grey-400">{m.company}</div></div></div>
-                <div className="flex flex-col gap-2.5">
-                  <Detail icon={<I.Confidence />} label="Fit"><span className={fitTone(m.fit)}>{m.fit}%</span></Detail>
-                  <Detail icon={<I.Location />} label="Location"><span className="text-grey-800">{m.where}</span></Detail>
-                  <Detail icon={<I.SemicircleDash />} label="Salary"><span className="text-grey-800">{m.pay}</span></Detail>
-                </div>
-                <PanelSection title="Why Iris picked it">
-                  <ul className="flex flex-col gap-2">
-                    {["Title matches “Product Designer”", "Inside your time zones", "Above your salary floor"].map((t) => <li key={t} className="ts-sm flex gap-2 text-grey-600"><I.CheckFill className="mt-0.5 size-4 shrink-0 text-green-600" />{t}</li>)}
-                  </ul>
-                </PanelSection>
-              </motion.div>
-            </AnimatePresence>
-            <div className="mt-auto flex justify-between">
-              <button type="button" className={cn(OUTLINE, "h-8")} onClick={() => { setLeft((l) => l.filter((x) => x !== sel)); }}>Skip</button>
-              <motion.span ref={apply} animate={{ scale: cur.down ? 0.94 : 1 }} transition={{ duration: 0.12 }}>
-                <button type="button" className={cn(DARK, "h-8")} onClick={() => { setLeft((l) => { const n = l.filter((x) => x !== sel); if (n.length) setSel(n[0]); return n; }); setApplied((n) => n + 1); }}>Apply</button>
-              </motion.span>
-            </div>
-          </aside>
+      <div ref={frame} className="relative rounded-[24px] bg-grey-50/70 p-2 ring-1 ring-grey-100 sm:p-3">
+        <div className="overflow-hidden rounded-[16px] border border-grey-100 bg-white shadow-[0_24px_60px_-30px_rgba(0,0,0,0.25)]">
+          <Screen client={qc} at="/matches" page={<Matches />} />
         </div>
-        <AnimatePresence>{cur.show && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="max-lg:hidden"><Cursor x={cur.x} y={cur.y} down={cur.down} /></motion.div>}</AnimatePresence>
-      </div>
-      {/* A reply landing, the way the hoplite shot overlaps a phone. A new one slides in every other approval. */}
-      <div className="absolute -bottom-8 right-2 w-[300px] max-md:hidden sm:right-0">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={reply} initial={{ opacity: 0, y: 16, scale: 0.98 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true }} exit={{ opacity: 0, y: -10, scale: 0.98, transition: { duration: 0.2 } }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} className="rounded-[16px] border border-grey-100 bg-white p-3 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.18)]">
-            <div className="flex items-center gap-2"><Mono name={r.company} size={20} /><span className="ts-sm flex-1 text-grey-900">{r.company}</span><span className="ts-xs text-grey-400">just now</span></div>
-            <div className="ts-sm mt-2 text-grey-900">{r.subject}</div>
-            <div className="mt-2 flex items-center justify-between"><Pill tone={MAIL[r.kind].tone} icon={MAIL[r.kind].icon}>{MAIL[r.kind].label}</Pill><span className="ts-xs text-grey-400">{r.note}</span></div>
-          </motion.div>
-        </AnimatePresence>
+        <CursorLayer cur={cur} />
       </div>
     </Rise>
   );
@@ -308,15 +223,15 @@ function ProductShot() {
 // ---------- How it works: what you give Iris → what it does → what you get back
 
 const RUN: { title: string; company: string; state: "applied" | "processing" | "blocked" | "queued" }[] = [
-  { title: "Product Designer", company: "Tessera", state: "applied" },
-  { title: "Senior Product Designer", company: "Northwind", state: "applied" },
-  { title: "UX Designer, Payments", company: "Quarry", state: "processing" },
-  { title: "Design Engineer", company: "Lumen Labs", state: "blocked" },
-  { title: "Brand & Product Designer", company: "Oriel", state: "queued" },
+  { title: "Product Designer", company: "Raycast", state: "applied" },
+  { title: "Product Designer, Payments", company: "Wise", state: "applied" },
+  { title: "Senior UX Designer", company: "Moniepoint", state: "processing" },
+  { title: "Product Designer", company: "Mercury", state: "blocked" },
+  { title: "Brand & Product Designer", company: "Arc", state: "queued" },
 ];
 const Tag = ({ children }: { children: ReactNode }) => <span className="ts-xs inline-flex h-6 items-center rounded-[8px] border border-grey-100 bg-white px-2 text-grey-700">{children}</span>;
 
-/** Where each row is after `k` beats: done rows applied (Lumen Labs needs you), the next one applying, the rest queued. */
+/** Where each row is after `k` beats: done rows applied (Mercury needs you), the next one applying, the rest queued. */
 const runState = (i: number, k: number): (typeof RUN)[number]["state"] => (i < k ? (RUN[i].state === "blocked" ? "blocked" : "applied") : i === k ? "processing" : "queued");
 
 function How() {
@@ -347,8 +262,8 @@ function How() {
 
           <div className="relative flex flex-col gap-3">
             <Card><CardHead icon={<I.Document3 />}>Your resume</CardHead><div className="flex flex-wrap gap-1.5 p-3"><Tag>Ada Okafor, Product Designer.pdf</Tag></div></Card>
-            <Card><CardHead icon={<I.Autopilot />}>What you're looking for</CardHead><div className="flex flex-wrap gap-1.5 p-3">{["Product Designer", "Remote", "London", "€80k+", "Not agencies"].map((t) => <Tag key={t}>{t}</Tag>)}</div></Card>
-            <Card><CardHead icon={<I.Book />} right={<span className="ts-xs text-grey-400">24 saved</span>}>Answer bank</CardHead><div className="ts-sm p-3 text-grey-500">"Do you need visa sponsorship?" <span className="text-grey-900">No</span></div></Card>
+            <Card><CardHead icon={<I.Autopilot />}>What you're looking for</CardHead><div className="flex flex-wrap gap-1.5 p-3">{["Product Designer", "Remote", "London, UK", "Lagos, Nigeria", "$90k+"].map((t) => <Tag key={t}>{t}</Tag>)}</div></Card>
+            <Card><CardHead icon={<I.Book />} right={<span className="ts-xs text-grey-400">11 saved</span>}>Answer bank</CardHead><div className="ts-sm p-3 text-grey-500">"Do you require visa sponsorship?" <span className="text-grey-900">Yes for the UK and US</span></div></Card>
           </div>
 
           <Card className="relative">
@@ -374,7 +289,7 @@ function How() {
 
           <div className="relative flex flex-col gap-3">
             <Card>
-              <CardHead icon={<I.Document2 />} right={<span className="ts-xs text-grey-400">Tessera</span>}>A receipt for every application</CardHead>
+              <CardHead icon={<I.Document2 />} right={<span className="ts-xs text-grey-400">Raycast</span>}>A receipt for every application</CardHead>
               <div className="flex flex-col gap-2 p-3">
                 {[["Resume", "Product Designer.pdf"], ["Cover letter", "Written for this role"], ["Answers", "12 questions"]].map(([k, v]) => (
                   <div key={k} className="ts-sm flex justify-between gap-3"><span className="text-grey-500">{k}</span><span className="truncate text-grey-900">{v}</span></div>
@@ -399,93 +314,208 @@ function How() {
   );
 }
 
-// ---------- Three cards, each with a slice of the real UI
+// ---------- Built for real-world applying: four cards, each a real piece of the product (after sendr.ai)
 
-function Slice({ children }: { children: ReactNode }) {
-  return <div className="flex h-[220px] flex-col justify-end overflow-hidden rounded-[16px] bg-grey-25 px-4 pt-6 ring-1 ring-grey-50 [mask-image:linear-gradient(to_bottom,black_80%,transparent)]">{children}</div>;
-}
-function Feature({ slice, title, body, delay }: { slice: ReactNode; title: string; body: string; delay: number }) {
+const LOGOS = ["stripe.com.png", "linear.app.png", "figma.com.png", "notion.so.png", "gmail.svg", "monzo.com.png", "vercel.com.png", "spotify.com.png", "wise.com.png", "google-calendar.svg",
+  "revolut.com.png", "airbnb.com.png", "duolingo.com.png", "github.com.png", "outlook.svg", "canva.com.png", "paystack.com.png", "flutterwave.com.png", "kuda.com.png", "google-meet.svg",
+  "raycast.com.png", "mercury.com.png", "arc.net.png", "moniepoint.com.png", "zoom.svg", "andela.com.png", "chippercash.com.png", "microsoft-teams.svg", "chrome.svg"];
+
+/** Rows of logo tiles drifting sideways, alternating direction. */
+function LogoDrift() {
+  const reduce = useReducedMotion();
+  const rows = [0, 1, 2].map((r) => LOGOS.filter((_, i) => i % 3 === r));
   return (
-    <Rise delay={delay}>
-      <Slice>{slice}</Slice>
-      <h3 className="ts-md-bold mt-5 text-grey-900">{title}</h3>
-      <p className="ts-sm mt-1 font-normal text-grey-500">{body}</p>
-    </Rise>
+    <div className="flex h-full flex-col justify-center gap-3 [mask-image:linear-gradient(to_right,transparent,black_12%,black_88%,transparent)]">
+      {rows.map((row, r) => (
+        <motion.div key={r} className="flex w-max gap-3" animate={reduce ? undefined : { x: r % 2 ? ["-50%", "0%"] : ["0%", "-50%"] }} transition={{ duration: 40 + r * 6, repeat: Infinity, ease: "linear" }}>
+          {[...row, ...row].map((f, i) => (
+            <span key={i} className="grid size-[60px] shrink-0 place-items-center rounded-[16px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.04)]">
+              <img src={`/logos/${f}`} alt="" className="size-8 rounded-[8px] object-contain" draggable={false} />
+            </span>
+          ))}
+        </motion.div>
+      ))}
+    </div>
   );
 }
 
-/** Rows get approved one after another: the button presses, morphs to "Applied", then the next one lights up. */
-function ApproveSlice() {
+/** Autopilot as a sequence, like sendr's sequencer: each step lights up in turn. */
+function AutopilotFlow() {
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref, { amount: 0.5 });
   const reduce = useReducedMotion();
-  const on = seen && !reduce;
   const [k, setK] = useState(0);
-  useLoop(() => setK((x) => (x >= 4 ? 0 : x + 1)), 1300, on);
+  useLoop(() => setK((x) => (x + 1) % 4), 1400, seen && !reduce);
+  const steps: [ReactNode, string, ReactNode][] = [
+    [<Logo name="Raycast" size={20} />, "New match found", <span className="ts-xs text-grey-500">Product Designer at Raycast</span>],
+    [<I.Autopilot className="size-4 text-grey-500" />, "Fits your rules", <span className="w-[120px]"><Confidence fit={94} /></span>],
+    [<I.Document3 className="size-4 text-grey-500" />, "Applies with your resume", <span className="ts-xs text-grey-500">Product Designer.pdf · cover letter</span>],
+    [<I.Inbox className="size-4 text-grey-500" />, "Watches for the reply", <span className="ts-xs text-grey-500">Reads your inbox, read-only</span>],
+  ];
   return (
-    <div ref={ref}><Card className="-mb-px rounded-b-none p-3">
-      {MATCHES.slice(0, 3).map((r, i) => {
-        const done = i < k, next = i === k;
-        return (
-          <div key={r.company} className={cn("flex items-center gap-2.5 py-2", i < 2 && "border-b border-grey-50")}>
-            <Mono name={r.company} size={24} /><span className="ts-sm min-w-0 flex-1 truncate text-grey-900">{r.title}</span>
-            <span className={cn("ts-sm tabular-nums", fitTone(r.fit))}>{r.fit}%</span>
-            <motion.span layout className={cn(next ? DARK : OUTLINE, "h-7 min-w-[76px] px-2.5 transition-colors duration-300", done && "border-transparent bg-green-50 text-green-600 hover:bg-green-50")}>
-              {done && <I.CheckFill className="!size-3.5 text-green-600" />}<TextMorph>{done ? "Applied" : "Apply"}</TextMorph>
-            </motion.span>
+    <div ref={ref} className="flex h-full flex-col items-center justify-center">
+      {steps.map(([icon, t, sub], i) => (
+        <div key={t} className="flex flex-col items-center">
+          {i > 0 && <span className="h-4 border-l border-dashed border-grey-200" />}
+          <div className={cn("flex w-[260px] flex-col items-center gap-1 rounded-[12px] border bg-white px-3 py-2 text-center transition-[border-color,box-shadow] duration-300",
+            k === i ? "border-purple-300 shadow-[0_0_0_3px_var(--color-purple-50)]" : "border-grey-100")}>
+            <span className="ts-sm flex items-center gap-1.5 text-grey-900">{icon}{t}</span>{sub}
           </div>
-        );
-      })}
-    </Card></div>
-  );
-}
-
-/** Each email starts as "Reading", then its label settles in, top to bottom. */
-function RepliesSlice() {
-  const ref = useRef<HTMLDivElement>(null);
-  const seen = useInView(ref, { amount: 0.5 });
-  const reduce = useReducedMotion();
-  const on = seen && !reduce;
-  const [k, setK] = useState(3);
-  useLoop(() => setK((x) => (x >= 4 ? 0 : x + 1)), 1100, on);
-  const rows = [["Halcyon", "Interview next week?", "interview"], ["Kestrel", "Your offer from Kestrel", "offer"], ["Quarry", "Quick question about your application", "reply"]] as const;
-  return (
-    <div ref={ref}><Card className="-mb-px rounded-b-none p-3">
-      {rows.map(([c, subj, kind], i) => (
-        <div key={c} className={cn("flex items-center gap-2.5 py-2", i < 2 && "border-b border-grey-50")}>
-          <Mono name={c} size={20} /><span className="ts-sm min-w-0 flex-1 truncate text-grey-900">{subj}</span>
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span key={i < k ? kind : "reading"} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ duration: 0.2 }}>
-              {i < k ? <Pill tone={MAIL[kind].tone} icon={MAIL[kind].icon}>{MAIL[kind].label}</Pill> : <Pill tone="grey" icon={<I.Loading className="animate-spin" />}>Reading</Pill>}
-            </motion.span>
-          </AnimatePresence>
         </div>
       ))}
-    </Card></div>
+    </div>
   );
 }
 
-function Features() {
+function EngineCard({ visual, title, body, to, className }: { visual: ReactNode; title: string; body: string; to: string; className?: string }) {
+  return (
+    // The whole card is the link, through the footer link's ::after, so the product inside can hold its own links.
+    <div className={cn("group relative flex flex-col overflow-hidden rounded-[16px] border border-grey-100 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-shadow hover:shadow-[0_8px_24px_-12px_rgba(0,0,0,0.15)]", className)}>
+      <div className="relative h-[340px] overflow-hidden bg-grey-25">{visual}</div>
+      <div className="flex items-end justify-between gap-4 border-t border-grey-50 p-4">
+        <div><Link to={`/demo?to=${to}`} className="ts-sm-bold text-grey-900 after:absolute after:inset-0">{title}</Link><div className="ts-xs mt-0.5 text-grey-500">{body}</div></div>
+        <I.ArrowRightUp className="size-4 shrink-0 text-grey-400 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+      </div>
+    </div>
+  );
+}
+
+function Engine() {
+  const qc = useMemo(demoClient, []);
+  const iv = INTERVIEWS()[0];
+  const f = interviewFormat(iv as never);
   return (
     <section className="mx-auto max-w-[1200px] px-5 pt-36 sm:px-8">
-      <Head title="You make the calls. Iris does the typing." lead="Everything that needs a person comes to you, in one place. Everything else gets done." />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 md:grid-cols-[repeat(3,minmax(0,1fr))] md:gap-6">
-        <Feature delay={0} title="Approve in one tap" body="Each match shows a fit score and the reasons behind it. Approve, skip, or let Iris send the strong ones on its own."
-          slice={<ApproveSlice />} />
-        <Feature delay={0.06} title="Replies sort themselves" body="Connect your email and Iris reads invites, rejections and offers, then updates your tracker. It can't send or delete anything."
-          slice={<RepliesSlice />} />
-        <Feature delay={0.12} title="Walk in prepared" body="Interviews land on one schedule with the job, what you sent them, and the questions they're likely to ask."
-          slice={<Card className="-mb-px rounded-b-none p-3">
-            <div className="flex items-center gap-2.5"><Mono name="Halcyon" size={24} /><div className="min-w-0 flex-1"><div className="ts-sm truncate text-grey-900">Product Designer, Growth</div><div className="ts-xs text-grey-400">Halcyon · Google Meet</div></div></div>
-            <div className="mt-3 flex flex-col gap-2">
-              <Detail icon={<I.Clock />} label="When"><span className="text-grey-800">Tue, 2:00 pm</span></Detail>
-              <Detail icon={<img src="/logos/google-meet.svg" alt="" className="size-4 object-contain" />} label="Where">
-                <span className="ts-sm inline-flex h-6 items-center gap-0.5 rounded-[6px] border-[0.6px] border-sky-100 bg-sky-50 py-0.5 pl-1.5 pr-0.5 text-sky-600"><span className="underline decoration-sky-400 decoration-dotted decoration-[1.4px] underline-offset-[3px]">meet.google.com</span><I.ArrowRightUp className="size-4" /></span>
-              </Detail>
-              <Detail icon={<I.Bulb />} label="Prep"><span className="text-grey-800">6 likely questions</span></Detail>
+      <Rise className="mb-10 grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+        <div>
+          <div className="ts-xs uppercase tracking-[0.08em] text-purple-500">Built for real-world applying</div>
+          <h2 className="mt-3 text-balance font-[family-name:var(--font-title)] text-[44px] font-semibold leading-[48px] tracking-[-0.035em] text-grey-900 max-sm:text-[30px] max-sm:leading-[36px]">The whole job search, in one place</h2>
+        </div>
+        <div>
+          <p className="ts-md font-normal tracking-[-0.01em] text-grey-500">Everything you need to find roles, apply well and keep track, without a spreadsheet or twelve open tabs.</p>
+          <div className="mt-4 flex gap-2"><Link to="/signup" className={cn(DARK, "h-8 px-3")}><I.ArrowRightUp />Start free</Link><Link to="/demo" className={cn(OUTLINE, "h-8 px-3")}><I.ArrowRightUp />Try the demo</Link></div>
+        </div>
+      </Rise>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Rise><EngineCard to="/matches" title="Matches" body="Roles that fit, scored and explained, every morning."
+          visual={<div className="absolute inset-x-0 top-0 [mask-image:linear-gradient(to_bottom,black_75%,transparent)]"><Screen client={qc} at="/matches" page={<Matches />} sidebar={false} size={{ w: 1180, h: 900 }} /></div>} /></Rise>
+        <Rise delay={0.05}><EngineCard to="/applications" title="Applies wherever the job is" body="Company career pages and the boards they hire through." visual={<LogoDrift />} /></Rise>
+        <Rise><EngineCard to="/autopilot" title="Autopilot" body="Hand over as much as you like, with limits you set." visual={<AutopilotFlow />} /></Rise>
+        <Rise delay={0.05}><EngineCard to="/schedule" title="Interviews, prepped" body="The job, what you sent, and what they're likely to ask."
+          visual={<div className="grid h-full place-items-center p-6">
+            <div className="w-full max-w-[360px] rounded-[16px] border border-grey-100 bg-white p-4 shadow-[0_12px_32px_-16px_rgba(0,0,0,0.18)]">
+              <div className="flex items-center gap-3"><Logo name={iv.companyName} url={iv.url} /><div className="min-w-0"><div className="ts-md-bold truncate text-grey-900">{iv.stage}</div><div className="ts-sm text-grey-400">{iv.companyName} · {iv.jobTitle}</div></div></div>
+              <div className="mt-4 flex flex-col gap-2.5">
+                <Detail icon={<I.Clock />} label="When"><span className="text-grey-800">{new Date(iv.startsAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })} · {iv.durationMins} min</span></Detail>
+                <Detail icon={f.icon} label="Where"><LinkPill href={`https://${iv.location}`}>{iv.location}</LinkPill></Detail>
+                <Detail icon={<I.Person />} label="With"><span className="text-grey-800">{iv.interviewers[0].name}, {iv.interviewers[0].title}</span></Detail>
+                <Detail icon={<I.Bulb />} label="Prep"><span className="text-grey-800">6 likely questions</span></Detail>
+              </div>
             </div>
-          </Card>} />
+          </div>} /></Rise>
       </div>
+    </section>
+  );
+}
+
+// ---------- Watch it work: pick a part of the app on the left, see it being used on the right (weav's layout)
+
+type Demo = { key: string; title: string; body: string; to: string; at: string; page: ReactNode; run: (qc: QueryClient, frame: HTMLElement | null, beat: number, move: (c: Cur) => void) => void; reset: (qc: QueryClient) => void };
+const point = (frame: HTMLElement | null, el: Element | null | undefined, move: (c: Cur) => void, dx = 0.5, dy = 0.5, down = false) => { const p = spot(frame, el, dx, dy); if (p) move({ ...p, down, show: true }); };
+type MailData = { connection: unknown; messages: MailMessage[] };
+
+const DEMOS: Demo[] = [
+  { key: "inbox", title: "Inbox", to: "/inbox", at: "/inbox", page: <Inbox />,
+    body: "Connect Gmail or Outlook and Iris reads replies from the companies you applied to. Each one is labelled and your tracker updates itself. It can't send or delete.",
+    reset: (qc) => qc.setQueryData<MailData>(["inbox"], (d) => d && { ...d, messages: MAILS() }),
+    run: (qc, frame, b, move) => {
+      const n = Math.floor(b / 3), step = b % 3, m = INCOMING[n % INCOMING.length];
+      if (step === 0) {
+        if (n > 0 && n % INCOMING.length === 0) qc.setQueryData<MailData>(["inbox"], (d) => d && { ...d, messages: MAILS() });
+        qc.setQueryData<MailData>(["inbox"], (d) => d && { ...d, messages: [{ ...m, id: `${m.id}_${n}`, receivedAt: new Date().toISOString(), reviewed: false } as MailMessage, ...d.messages] });
+      }
+      if (step === 1) point(frame, byText(frame, m.subject)?.closest('[role="button"]'), move, 0.35, 0.5);
+      if (step === 2) { point(frame, byText(frame, m.subject)?.closest('[role="button"]'), move, 0.35, 0.5, true); qc.setQueryData<MailData>(["inbox"], (d) => d && { ...d, messages: d.messages.map((x) => x.id === `${m.id}_${n}` && !x.needsReply ? { ...x, reviewed: true } : x) }); }
+    } },
+  { key: "schedule", title: "Schedule", to: "/schedule", at: "/schedule", page: <Schedule />,
+    body: "When an email books an interview, it lands here with the meeting link, who you're meeting and what to prepare.",
+    reset: (qc) => qc.setQueryData(["interviews"], INTERVIEWS()),
+    run: (qc, frame, b, move) => {
+      const step = b % 4;
+      if (step === 0) qc.setQueryData(["interviews"], INTERVIEWS());
+      if (step === 1) qc.setQueryData(["interviews"], [...INTERVIEWS(), NEW_INTERVIEW]);
+      if (step >= 2) { const el = frame?.querySelector('main img[src*="wise"]')?.closest("button,[role=button],a,div"); point(frame, el, move, 0.5, 0.5, step === 3); }
+    } },
+  { key: "answers", title: "Answer bank", to: "/answers", at: "/answers", page: <Answers />,
+    body: "When a form asks something new, Iris stops and asks you. Your answer is saved and reused on every form after that.",
+    reset: (qc) => qc.setQueryData(["answers"], ANSWERS()),
+    run: (qc, frame, b, move) => {
+      const reply = "Yes. I designed the KYC and card flows at Kuda.";
+      const input = frame?.querySelector<HTMLInputElement>('main input[aria-label^="Answer to Have you shipped"]');
+      const save = input?.parentElement?.querySelector("button");
+      // Type into the real input: set its value the way React expects, then fire input.
+      const type = (t: string) => { if (!input) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, t); input.dispatchEvent(new Event("input", { bubbles: true })); };
+      if (b === 0) qc.setQueryData(["answers"], ANSWERS());
+      if (b === 1) point(frame, input, move, 0.2, 0.5);
+      if (b === 2) { point(frame, input, move, 0.2, 0.5, true); type(reply.slice(0, 18)); }
+      if (b === 3) { point(frame, input, move, 0.2, 0.5); type(reply.slice(0, 34)); }
+      if (b === 4) type(reply);
+      if (b === 5) point(frame, save, move, 0.5, 0.55);
+      if (b === 6) { point(frame, save, move, 0.5, 0.55, true); setTimeout(() => qc.setQueryData<{ id: string }[]>(["answers"], (l) => l?.map((x) => x.id === "an_11" ? { ...x, answer: reply, source: "you", askedBy: undefined, usedCount: 1, lastUsedAt: new Date().toISOString() } : x)), 180); }
+      if (b === 7) { const row = byText(frame, "regulated financial product")?.closest('[role="button"], tr, li, a') ?? byText(frame, "regulated financial product"); point(frame, row, move, 0.3, 0.5); }
+    } },
+];
+
+function Live() {
+  const [open, setOpen] = useState(0);
+  const [hold, setHold] = useState(false);
+  const qc = useMemo(demoClient, []);
+  const frame = useRef<HTMLDivElement>(null);
+  const inView = useInView(frame, { amount: 0.35 });
+  const reduce = useReducedMotion();
+  const [cur, setCur] = useState<Cur>(HIDDEN);
+  const beat = useRef(0);
+  const d = DEMOS[open];
+  const BEATS = 9, MS = 1100;
+  const go = (i: number) => { DEMOS.forEach((x) => x.reset(qc)); beat.current = 0; setCur(HIDDEN); setOpen(i); };
+  useLoop(() => {
+    const b = beat.current++;
+    if (b >= BEATS && !hold) { go((open + 1) % DEMOS.length); return; }
+    d.run(qc, frame.current, b, setCur);
+  }, MS, inView && !reduce);
+  return (
+    <section className="mx-auto max-w-[1200px] px-5 pt-36 sm:px-8">
+      <Head title="Watch it work." lead="This is the app, running on a sample account. Replies come in, interviews get booked, questions get answered." />
+      <Rise className="grid overflow-hidden rounded-[24px] border border-grey-100 bg-white lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]" >
+        <ul className="flex flex-col px-6 py-6 sm:px-10 sm:py-10" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
+          {DEMOS.map((x, i) => (
+            <li key={x.key} className={cn("border-b border-grey-100 last:border-0", i === open && "border-grey-900")}>
+              <button type="button" aria-expanded={open === i} onClick={() => go(i)}
+                className={cn("w-full py-5 text-left font-[family-name:var(--font-title)] text-[26px] font-medium leading-8 tracking-[-0.03em] transition-colors", open === i ? "text-grey-900" : "text-grey-300 hover:text-grey-600")}>{x.title}</button>
+              <AnimatePresence initial={false}>
+                {open === i && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0, transition: { duration: 0.16 } }} transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }} className="overflow-hidden">
+                    <p className="ts-md max-w-[420px] pb-5 font-normal tracking-[-0.01em] text-grey-500">{x.body}</p>
+                    <Link to={`/demo?to=${x.to}`} className={cn(DARK, "mb-6")}>Open {x.title.toLowerCase()}<I.ArrowRight /></Link>
+                    {!reduce && <div className="mb-[-1px] h-px bg-grey-100"><motion.div key={`${open}-${hold}`} className="h-px bg-grey-900" initial={{ width: "0%" }} animate={{ width: hold ? "0%" : "100%" }} transition={{ duration: hold ? 0 : (BEATS * MS) / 1000, ease: "linear" }} /></div>}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </li>
+          ))}
+        </ul>
+        <div className="relative bg-grey-25 p-6 sm:p-10 lg:p-12">
+          <div ref={frame} className="relative">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={d.key} initial={{ opacity: 0, filter: "blur(2px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.25 }}
+                className="overflow-hidden rounded-[14px] border border-grey-100 bg-white shadow-[0_24px_48px_-28px_rgba(0,0,0,0.3)]">
+                <Screen client={qc} at={d.at} page={d.page} sidebar={false} size={{ w: 1080, h: 760 }} />
+              </motion.div>
+            </AnimatePresence>
+            <CursorLayer cur={cur} />
+          </div>
+        </div>
+      </Rise>
     </section>
   );
 }
@@ -588,19 +618,44 @@ export function Questions() {
   );
 }
 
-// ---------- Closing call and footer
+// ---------- Closing call: real company logos on an arc over the headline (after peec.ai)
+
+const ARC: [string, string][] = [["Spotify", "spotify.com.png"], ["Airbnb", "airbnb.com.png"], ["Monzo", "monzo.com.png"], ["Figma", "figma.com.png"], ["Linear", "linear.app.png"], ["Stripe", "stripe.com.png"],
+  ["Notion", "notion.so.png"], ["Vercel", "vercel.com.png"], ["Wise", "wise.com.png"], ["Revolut", "revolut.com.png"], ["Duolingo", "duolingo.com.png"], ["GitHub", "github.com.png"], ["Canva", "canva.com.png"]];
 
 function Closing() {
+  const ref = useRef<HTMLDivElement>(null);
+  const seen = useInView(ref, { amount: 0.4 });
+  const reduce = useReducedMotion();
+  const [lit, setLit] = useState(6);
+  useLoop(() => setLit((x) => (x + (matchMedia("(max-width: 639px)").matches ? 2 - (x % 2) : 1)) % ARC.length), 1800, seen && !reduce);
   return (
-    <section className="px-5 pt-40 text-center">
-      <Rise>
-        <h2 className="mx-auto max-w-[640px] text-balance font-[family-name:var(--font-title)] text-[44px] font-semibold leading-[50px] tracking-[-0.035em] text-grey-900 max-sm:text-[32px] max-sm:leading-[38px]">Less applying. More hearing back.</h2>
-        <p className="ts-md mx-auto mt-3 max-w-[420px] font-normal tracking-[-0.01em] text-grey-500">Set your search once. Ten applications a month are free.</p>
-        <div className="mt-7 flex flex-wrap justify-center gap-2">
-          <Link to="/signup" className={DARK}>Start free<I.ArrowRight /></Link>
-          <Link to="/demo" className={OUTLINE}>Try the demo</Link>
-        </div>
-      </Rise>
+    <section className="mx-auto max-w-[1200px] px-5 pt-36 sm:px-8">
+      <div ref={ref} className="relative overflow-hidden rounded-[28px] bg-grey-25 px-5 pb-20 pt-[260px] text-center ring-1 ring-grey-50 max-sm:pt-[230px]">
+        {ARC.map(([name, f], i) => {
+          // a shallow arch: ends low and wide, the middle high
+          const t = (i / (ARC.length - 1)) * 2 - 1, angle = t * 62;
+          const x = Math.sin((angle * Math.PI) / 180) * 47, y = (1 - Math.cos((angle * Math.PI) / 180)) * 230;
+          return (
+            <motion.div key={name} className={cn("absolute top-[70px] flex flex-col items-center max-sm:top-[40px] max-sm:scale-75", i % 2 === 1 && "max-sm:hidden")} style={{ left: `calc(50% + ${x}%)`, translateX: "-50%", marginTop: y }}
+              initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5, delay: Math.abs(t) * 0.25, ease: [0.23, 1, 0.32, 1] }}>
+              <motion.span animate={{ y: lit === i ? -6 : 0, rotate: angle * 0.35 }} transition={{ type: "spring", stiffness: 300, damping: 24 }}
+                className="grid size-[52px] place-items-center rounded-[14px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.06),0_0_0_1px_rgba(0,0,0,0.04),0_8px_20px_-10px_rgba(0,0,0,0.2)]">
+                <img src={`/logos/${f}`} alt="" className="size-7 rounded-[7px] object-contain" draggable={false} />
+              </motion.span>
+              <AnimatePresence>{lit === i && <motion.span initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} className="ts-sm absolute top-[60px] whitespace-nowrap text-grey-700">{name}</motion.span>}</AnimatePresence>
+            </motion.div>
+          );
+        })}
+        <Rise className="relative">
+          <h2 className="mx-auto max-w-[640px] text-balance font-[family-name:var(--font-title)] text-[52px] font-semibold leading-[56px] tracking-[-0.035em] text-grey-900 max-sm:text-[34px] max-sm:leading-[40px]">Apply where you actually want to work</h2>
+          <p className="ts-md mx-auto mt-4 max-w-[480px] font-normal tracking-[-0.01em] text-grey-500">Iris applies on company career pages and the boards they hire through, from Greenhouse and Lever to Ashby and Workday. Ten applications a month are free.</p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-4">
+            <Link to="/signup" className={DARK}>Start free<I.ArrowRight /></Link>
+            <Link to="/demo" className="ts-sm group inline-flex items-center gap-1 text-grey-900">Try the demo<I.ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></Link>
+          </div>
+        </Rise>
+      </div>
     </section>
   );
 }
@@ -650,7 +705,8 @@ export default function Landing() {
         <Hero />
         <ProductShot />
         <How />
-        <Features />
+        <Engine />
+        <Live />
         <Trust />
         <PricingSection id="pricing" />
         <Questions />

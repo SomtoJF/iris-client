@@ -96,16 +96,17 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
   - A purple announcement bar.
   - A sticky nav that gains a white background once you scroll.
   - A left-aligned hero over soft purple light.
-  - A framed product shot. This is the real Matches layout: the collapsed rail, the Autopilot strip, the table and the match panel. You can click rows, and a reply card overlaps it.
+  - A framed product shot: the app's own Matches page and sidebar (`src/v2/screens.tsx`), fed the demo account's data and scaled down from 1440 × 900. While it's on screen a cursor applies to the best match, the row leaves To review and the Applied count goes up.
   - An inputs → work → results diagram on Grey/25: the resume, rules and answer bank feed an "Applying" card with status pills, which leads to a receipt and sorted replies.
-  - Three feature cards, each with a slice of real UI.
+  - "Built for real-world applying", after sendr.ai: a heading row, then four cards. The real Matches page, drifting rows of company logos, the Autopilot steps lighting up in turn, and an interview card built from the Schedule panel's pieces.
+  - "Watch it work", after weav.com: an accordion of Inbox, Schedule and Answer bank on the left, and the real page on the right being used. Replies arrive and get labelled, a Wise interview lands in the calendar, and an answer gets typed and saved. It moves on to the next item every ten seconds and pauses while you hover the list.
   - One dark trust panel.
   - The plan cards from Settings.
-  - FAQ, a closing call, and a footer that ends on a large Grey/50 "iris" wordmark.
+  - FAQ, a closing call with real company logos on an arc (after peec.ai; the lit one shows its name), and a footer that ends on a large Grey/50 "iris" wordmark.
 
   Two changes from the reference:
   - The display headings use Open Runde at 36–56px. The app's largest style is 24px (`ts-title`), so these are the one size step added for marketing.
-  - The sample companies are fictional, so they show initials. A logo lookup would fetch favicons from real domains that share the name.
+  - The sample companies are real ones from the demo account (Raycast, Wise, Stripe, Paystack and others), with logos from `public/logos`.
 
 - **Sign up, log in and onboarding** (`src/v2/Auth.tsx`, `src/v2/Onboarding.tsx`, `src/v2/profile-fields.tsx`). Figma has none of these, so they use the landing page's language:
   - Auth is a split screen: the form on white on the left; on wide screens, a Grey/25 panel on the right with the purple light, a headline, and two product cards (this morning's matches and a reply). On phones only the form shows.
@@ -182,6 +183,7 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 - `src/v2/Autopilot.tsx`, `Answers.tsx`, `JobSearch.tsx`, `Analytics.tsx`, `Settings.tsx`, `Feedback.tsx`
 - `src/v2/form.tsx`: shared form pieces
 - `src/v2/Landing.tsx`: landing and pricing pages
+- `src/v2/screens.tsx`: the real app pages on the landing, with the demo account's data in their own query client
 - `src/v2/Auth.tsx`, `src/v2/Onboarding.tsx`: sign up, log in, and the three onboarding steps
 - `src/v2/charts.tsx`: PairBars, WeekLine (Liveline), Columns (Overview bars), Tip, Legend
 - `src/v2/profile-fields.tsx`: the application profile sections (onboarding and Settings → Profile)
