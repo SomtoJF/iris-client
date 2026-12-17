@@ -148,7 +148,7 @@ export default function ClaudeSidebar({
                 <img
                   src="/logo-transparent.png"
                   alt="Iris"
-                  className="h-12 w-auto"
+                  className="h-6 w-auto"
                 />
               </div>
               <button
