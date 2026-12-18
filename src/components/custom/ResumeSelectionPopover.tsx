@@ -13,6 +13,7 @@ export function ResumeSelectionPopover({
   selectedCount,
   resumes,
   selectedResumeId,
+  autoSelectValue,
   onResumeChange,
   isLoading,
   open,
@@ -27,6 +28,7 @@ export function ResumeSelectionPopover({
   selectedCount: number;
   resumes: Resume[];
   selectedResumeId: string;
+  autoSelectValue?: string;
   onResumeChange: (id: string) => void;
   isLoading: boolean;
   open: boolean;
@@ -55,6 +57,12 @@ export function ResumeSelectionPopover({
           <p className="ts-sm py-3 text-grey-500">{emptyMessage}</p>
         ) : (
           <RadioGroup value={selectedResumeId} onValueChange={onResumeChange}>
+            {autoSelectValue && (
+              <label className="ts-sm flex cursor-pointer items-center gap-2 rounded-[10px] border border-grey-100 px-3 py-2 text-grey-900 hover:bg-grey-25">
+                <RadioGroupItem value={autoSelectValue} />
+                Automatically select a resume for each job
+              </label>
+            )}
             {resumes.map((resume) => (
               <label
                 key={resume.id}

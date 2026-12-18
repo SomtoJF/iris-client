@@ -1,46 +1,24 @@
-import { Outlet } from "react-router";
-import { useUserStore } from "@/zustand/userstore";
-import { useEffect } from "react";
-import SettingsSidebar, {
-  type SettingsSidebarItem,
-} from "@/components/custom/SettingsSidebar";
+import { Outlet, useLocation, useNavigate } from "react-router";
+import { Page, Tabs } from "@/components/redesign/ui";
+import { useFetchCurrentUser } from "@/hooks/user";
 
-const settingsSidebarItems: SettingsSidebarItem[] = [
-  {
-    path: "/settings/account",
-    label: "Account",
-  },
-  {
-    path: "/settings/application-profile",
-    label: "Application Profile",
-  },
-  {
-    path: "/settings/resumes",
-    label: "Resumes",
-  },
+const tabs = [
+  { value: "application-profile", label: "Profile" },
+  { value: "resumes", label: "Resumes" },
+  { value: "account", label: "Account" },
 ];
 
 export default function SettingsLayout() {
-  const { user } = useUserStore();
-
-  useEffect(() => {
-    if (
-      user?.isAdmin &&
-      !settingsSidebarItems.some((item) => item.path === "/settings/admin")
-    ) {
-      settingsSidebarItems.push({
-        path: "/settings/admin",
-        label: "Admin",
-      });
-    }
-  }, [user]);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { user } = useFetchCurrentUser();
+  const tab = pathname.split("/")[2] ?? "application-profile";
+  const items = user?.isAdmin ? [...tabs, { value: "admin", label: "Admin" }] : tabs;
 
   return (
-    <div className="flex h-screen w-full">
-      <SettingsSidebar items={settingsSidebarItems} />
-      <main className="ml-[360px] min-w-0 w-full flex-1 px-8 py-10">
-        <Outlet />
-      </main>
-    </div>
+    <Page title="Settings" className="mx-auto w-full max-w-[1040px] pb-24">
+      <Tabs value={tab} onChange={(value) => navigate(`/settings/${value}`)} tabs={items} />
+      <Outlet />
+    </Page>
   );
 }

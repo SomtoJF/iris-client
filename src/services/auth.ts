@@ -39,6 +39,7 @@ export async function signup(data: z.infer<typeof signupSchema>) {
 export interface User {
   id: string;
   isAdmin: boolean;
+  resumeAutoSelect: boolean;
   firstName: string;
   lastName: string;
   email: string;
@@ -83,6 +84,16 @@ export async function getCurrentUser(): Promise<User> {
     method: "GET",
     headers: { "Content-Type": "application/json" },
     fallbackError: "Failed to fetch current user",
+  });
+  return res.data;
+}
+
+export async function updateResumeSettings(resumeAutoSelect: boolean): Promise<{ resumeAutoSelect: boolean }> {
+  const res = await apiFetch("/me/resume-settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ resumeAutoSelect }),
+    fallbackError: "Failed to update resume settings",
   });
   return res.data;
 }

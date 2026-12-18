@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loading } from "@/components/redesign/icons";
-import { Input, Select } from "@/components/redesign/form";
+import { FormSelect, Input } from "@/components/redesign/form";
 import { Btn } from "@/components/redesign/ui";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { queryKeys } from "@/querykeyfactory";
 import { fetchResumes } from "@/services/resume";
+import { useFetchCurrentUser } from "@/hooks/user";
 
 /** Returns a user-facing message when the URL must not be used, or null if allowed. */
 function blockedCustomJobUrlMessage(urlString: string): string | null {
@@ -53,7 +54,10 @@ interface CustomJobDialogProps {
   isLoading: boolean;
 }
 
+const DEFAULT_RESUME = "default";
+
 export default function CustomJobDialog({ open, onOpenChange, onSubmit, isLoading }: CustomJobDialogProps) {
+  const { user } = useFetchCurrentUser();
   const [jobUrl, setJobUrl] = useState("");
   const [resumeId, setResumeId] = useState("");
   const [validationError, setValidationError] = useState("");
@@ -106,10 +110,16 @@ export default function CustomJobDialog({ open, onOpenChange, onSubmit, isLoadin
             </Field>
             <Field>
               <FieldLabel htmlFor="job-resume">Resume</FieldLabel>
-              <Select id="job-resume" value={resumeId} disabled={isLoading} onChange={(event) => setResumeId(event.target.value)}>
-                <option value="">Default resume</option>
-                {resumes.map((resume) => <option key={resume.id} value={resume.id}>{resume.displayName || resume.fileName}</option>)}
-              </Select>
+              <FormSelect
+                id="job-resume"
+                value={resumeId || DEFAULT_RESUME}
+                disabled={isLoading}
+                onValueChange={(value) => setResumeId(value === DEFAULT_RESUME ? "" : value)}
+                options={[
+                  [DEFAULT_RESUME, user?.resumeAutoSelect ? "Automatically select a resume" : "Default resume"],
+                  ...resumes.map((resume) => [resume.id, resume.displayName || resume.fileName] as const),
+                ]}
+              />
             </Field>
           </FieldGroup>
           <Btn type="submit" variant="dark" size="md" disabled={!jobUrl.trim() || isLoading || !!blockedMessage}>

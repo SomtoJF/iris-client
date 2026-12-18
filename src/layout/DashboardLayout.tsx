@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as I from "@/components/redesign/icons";
 import { IconBtn, IrisMark } from "@/components/redesign/ui";
@@ -11,8 +10,8 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useEndSession } from "@/hooks/end-session";
 import { resetFerno } from "@/lib/ferno";
-import { queryKeys } from "@/querykeyfactory";
 import { ApiError } from "@/services/api";
 import { logout } from "@/services/auth";
 import { useUserStore } from "@/zustand/userstore";
@@ -26,7 +25,7 @@ const WORKSPACE = [
   { to: "/analytics", label: "Analytics", icon: I.ChartDecrease, active: I.ChartDecreaseActive },
 ];
 const ACCOUNT = [
-  { to: "/settings/account", label: "Settings", icon: I.Settings4, active: I.Settings4Active, section: "/settings" },
+  { to: "/settings/application-profile", label: "Settings", icon: I.Settings4, active: I.Settings4Active, section: "/settings" },
   { to: "/feedback", label: "Feedback", icon: I.ThumbUp2, active: I.ThumbUp2Active },
 ];
 type NavigationItem = (typeof WORKSPACE | typeof ACCOUNT)[number];
@@ -65,9 +64,7 @@ function AccountAvatar({ initials, large }: { initials: string; large?: boolean 
 
 function AccountMenu({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
   const user = useUserStore((state) => state.user);
-  const clearUser = useUserStore((state) => state.clearUser);
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const endSession = useEndSession();
   const [signingOut, setSigningOut] = useState(false);
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
   const initials = [user?.firstName, user?.lastName].map((part) => part?.charAt(0)).join("").toUpperCase();
@@ -84,11 +81,7 @@ function AccountMenu({ compact, onNavigate }: { compact?: boolean; onNavigate?: 
       }
       resetFerno();
     }
-    clearUser();
-    queryClient.setQueryData(queryKeys.user.current, null);
-    const [userKey] = queryKeys.user.current;
-    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== userKey });
-    navigate("/login", { replace: true });
+    await endSession();
   }
 
   return (
@@ -199,7 +192,7 @@ export default function DashboardLayout() {
   const [drawer, setDrawer] = useState(false);
   const scrollArea = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  const section = pathname.split("/")[1];
+  const section = pathname.startsWith("/settings/") ? pathname : pathname.split("/")[1];
   const navigate = useNavigate();
 
   useEffect(() => { scrollArea.current?.scrollTo({ top: 0 }); }, [section]);

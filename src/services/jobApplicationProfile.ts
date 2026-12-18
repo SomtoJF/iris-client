@@ -140,13 +140,14 @@ export async function getJobApplicationProfile(): Promise<JobApplicationProfileR
 
 export async function patchJobApplicationProfile(
   data: Partial<UpdateJobApplicationProfileRequest>
-): Promise<void> {
-  await apiFetch("/jobapplicationprofile", {
+): Promise<JobApplicationProfileResponse> {
+  const res = await apiFetch("/jobapplicationprofile", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
     fallbackError: "Failed to update job application profile",
   });
+  return res.data;
 }
 
 export async function upsertJobApplicationProfile(

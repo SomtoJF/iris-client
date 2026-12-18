@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import "./App.css";
 import Home from "./pages/page";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { Toaster } from "./components/ui/sonner";
 import { RealtimeEventProvider } from "./context/RealTimeEventContext";
 import Login from "./pages/login/page";
@@ -32,6 +32,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import DashboardLayout from "./layout/DashboardLayout";
 import NotFound from "./pages/not-found/page";
 import AnalyticsPage from "./pages/analytics/page";
+import { useFetchCurrentUser } from "./hooks/user";
 import { trackFernoPage } from "./lib/ferno";
 
 function FernoRouteTracker() {
@@ -59,6 +60,11 @@ const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: handleAuthError }),
   mutationCache: new MutationCache({ onError: handleAuthError }),
 });
+
+function AdminSettings() {
+  const { user } = useFetchCurrentUser();
+  return user?.isAdmin ? <AdminPage /> : <Navigate to="/settings/application-profile" replace />;
+}
 
 function App() {
   return (
@@ -92,13 +98,13 @@ function App() {
                   <Route path="/applications" element={<ApplicationsPage />} />
                   <Route path="/analytics" element={<AnalyticsPage />} />
                   <Route path="/feedback/:id?" element={<FeedbackPage />} />
-                </Route>
-
-                <Route path="/settings" element={<SettingsLayout />}>
-                  <Route path="application-profile" element={<ApplicationProfile />} />
-                  <Route path="account" element={<Account />} />
-                  <Route path="resumes" element={<Resumes />} />
-                  <Route path="admin" element={<AdminPage />} />
+                  <Route path="/settings" element={<SettingsLayout />}>
+                    <Route index element={<Navigate to="application-profile" replace />} />
+                    <Route path="application-profile" element={<ApplicationProfile />} />
+                    <Route path="account" element={<Account />} />
+                    <Route path="resumes" element={<Resumes />} />
+                    <Route path="admin" element={<AdminSettings />} />
+                  </Route>
                 </Route>
               </Route>
 

@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { toast } from "@/hooks/toast";
 import { queryKeys } from "@/querykeyfactory";
 import { applyToJob } from "@/services/job";
+import { useFetchCurrentUser } from "@/hooks/user";
 import { fetchResumes } from "@/services/resume";
 import { fetchJobSearchHistory, searchJobs, type DiscoveredJob, type JobSearchHistoryEntry } from "@/services/jobSearch";
 import { ResumeSelectionPopover } from "./ResumeSelectionPopover";
@@ -221,7 +222,10 @@ function SearchResults({ jobs, started, applying, selected, onSelect, onSelectAl
   );
 }
 
+const autoSelectResume = "auto";
+
 export default function SearchJobsTab() {
+  const { user } = useFetchCurrentUser();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState(() => filtersFromUrl(searchParams));
@@ -236,7 +240,9 @@ export default function SearchJobsTab() {
 
   const history = useQuery({ queryKey: queryKeys.jobSearch.history(), queryFn: fetchJobSearchHistory });
   const { data: resumes = [] } = useQuery({ queryKey: queryKeys.resume.all, queryFn: fetchResumes });
-  const resumeId = (resumes.find((resume) => resume.id === resumeChoice) ?? resumes.find((resume) => resume.isActive) ?? resumes[0])?.id ?? "";
+  const pickedResume = resumes.find((resume) => resume.id === resumeChoice);
+  const defaultResume = resumes.find((resume) => resume.isActive) ?? resumes[0];
+  const resumeId = pickedResume?.id ?? (user?.resumeAutoSelect ? autoSelectResume : defaultResume?.id ?? "");
 
   const runSearch = useCallback(async (next: SearchFilters) => {
     const query = next.searchQuery.trim();
@@ -309,7 +315,7 @@ export default function SearchJobsTab() {
     const eligible = [...new Set(urls)].filter((url) => !applying.has(url) && !started.has(url) && jobs.some((job) => job.url === url && !job.applied));
     if (!eligible.length) return;
     setApplying((current) => new Set([...current, ...eligible]));
-    if (selectedResumeId) setResumePickerOpen(false);
+    setResumePickerOpen(false);
 
     const results = await Promise.allSettled(eligible.map((jobUrl) => applyToJob({ jobUrl, resumeId: selectedResumeId })));
     const successes = eligible.filter((_, index) => results[index].status === "fulfilled");
@@ -350,14 +356,19 @@ export default function SearchJobsTab() {
               selectedCount={selectedUrls.length}
               resumes={resumes}
               selectedResumeId={resumeId}
+              autoSelectValue={user?.resumeAutoSelect ? autoSelectResume : undefined}
               onResumeChange={setResumeChoice}
               isLoading={false}
               open={resumePickerOpen}
               onOpenChange={setResumePickerOpen}
-              onConfirm={() => { if (resumeId) void startApplications(selectedUrls, resumeId); }}
+              onConfirm={() => {
+                if (!resumeId) return;
+                setResumeChoice("");
+                void startApplications(selectedUrls, resumeId === autoSelectResume ? undefined : resumeId);
+              }}
               triggerLabel="Apply to"
               trigger={<Btn variant="dark" size="md">Apply to {selectedUrls.length}</Btn>}
-              description="Use this resume for the selected jobs."
+              description={user?.resumeAutoSelect ? "Let Iris choose for each job, or pick one resume for all." : "Use this resume for the selected jobs."}
               emptyMessage="Upload a resume before applying."
               confirmLabel="Confirm application"
             />
