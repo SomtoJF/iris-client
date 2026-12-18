@@ -63,7 +63,11 @@ export function companyDomain(url: string | undefined, companyName: string): str
 }
 
 export function logoSrc(url: string | undefined, companyName: string): string | null {
-  const domain = companyDomain(url, companyName);
-  if (!domain) return null;
+  const d = companyDomain(url, companyName);
+  if (!d) return null;
+  return logoSrcForDomain(d);
+}
+
+export function logoSrcForDomain(domain: string): string {
   return LOCAL.has(domain) ? `/logos/${domain}.png` : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
 }

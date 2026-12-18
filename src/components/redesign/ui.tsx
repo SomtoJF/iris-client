@@ -2,7 +2,7 @@ import { MailArt, type ArtName } from "./art";
 import { motion } from "motion/react";
 import { Tabs as RadixTabs } from "radix-ui";
 import { forwardRef, useId, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { logoSrc } from "./logo";
+import { logoSrc, logoSrcForDomain } from "./logo";
 import { cn } from "@/lib/utils";
 import { hostOf } from "./format";
 import { getApplicationStatus, getReplyStatus, REPLY, type Tone } from "./status";
@@ -142,8 +142,8 @@ export function Check({ checked, onChange, label, header, indeterminate }: { che
 }
 
 // ---------- Logos: 32px r8 in tables and panels, 20px r5 in the inbox
-export function Logo({ name, url, size = 32 }: { name: string; url?: string; size?: 20 | 24 | 32 }) {
-  const src = logoSrc(url, name);
+export function Logo({ name, url, domain, size = 32 }: { name: string; url?: string; domain?: string; size?: 20 | 24 | 32 }) {
+  const src = domain ? logoSrcForDomain(domain) : logoSrc(url, name);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const r = size === 20 ? 5 : 8;
   if (src && src !== failedSrc) {

@@ -148,6 +148,20 @@ export async function fetchApplicationLiveView(jobApplicationId: string): Promis
   return response.data;
 }
 
+export interface ApplicationCompany {
+  name: string;
+  domain: string;
+  description: string;
+}
+
+export async function fetchApplicationCompany(id: string, signal?: AbortSignal): Promise<ApplicationCompany | null> {
+  const response = await apiFetch(`/jobs/${id}/comprehensive`, {
+    signal,
+    fallbackError: "Failed to fetch job details",
+  });
+  return response.data.company ?? null;
+}
+
 export interface JobApplicationQuestion {
   question: string;
   answer: string;

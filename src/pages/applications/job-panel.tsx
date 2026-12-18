@@ -1,12 +1,14 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Btn, Chip, CompanyAvatar, Detail, LinkPill, PanelHead, PanelSection,
+  Btn, Chip, CompanyAvatar, Detail, LinkPill, Logo, PanelHead, PanelSection,
   PanelTabs, Shimmer, StatusPill,
 } from "@/components/redesign/ui";
 import * as I from "@/components/redesign/icons";
 import { toast } from "@/hooks/toast";
-import { fetchJobApplicationData, type JobApplication } from "@/services/job";
+import { fetchApplicationCompany, fetchJobApplicationData, type JobApplication } from "@/services/job";
+import { useRealtimeEvents } from "@/context/RealTimeEventContext";
+import { queryKeys } from "@/querykeyfactory";
 import { getResumeDownloadUrl } from "@/services/resume";
 import { ago, category, hostOf } from "@/components/redesign/format";
 import { getReplyStatus, REPLY } from "@/components/redesign/status";
@@ -48,6 +50,8 @@ export function JobPanel({ app, savingReply, retrying, onClose, onResolve, onRet
 }) {
   const [tab, setTab] = useState<"answers" | "letter" | "activity">("answers");
   const [downloading, setDownloading] = useState(false);
+  const company = useApplicationCompany(app.id);
+  const companyName = company?.name ?? app.companyName;
   const details = useQuery({
     queryKey: ["job-application-data", app.id],
     queryFn: () => fetchJobApplicationData(app.id),
@@ -74,7 +78,7 @@ export function JobPanel({ app, savingReply, retrying, onClose, onResolve, onRet
 
   return (
     <div className="flex flex-col gap-8 px-5 py-6">
-      <PanelHead logo={<CompanyAvatar name={app.companyName} />} title={app.jobTitle} company={app.companyName} onClose={onClose}>
+      <PanelHead logo={company?.domain ? <Logo name={companyName} domain={company.domain} /> : <CompanyAvatar name={companyName} />} title={app.jobTitle} company={companyName} onClose={onClose}>
         <Chip icon={<I.Group />}>{category(app.jobTitle)}</Chip>
         {hostOf(app.url) && <LinkPill href={app.url} />}
       </PanelHead>
@@ -85,6 +89,11 @@ export function JobPanel({ app, savingReply, retrying, onClose, onResolve, onRet
           <Detail icon={<I.CalendarMonth />} label="Added"><span className="text-grey-300">{ago(app.createdAt)}</span></Detail>
         </div>
       </PanelSection>
+      {company?.description && (
+        <PanelSection title="About the company">
+          <p className="ts-sm text-grey-900">{company.description}</p>
+        </PanelSection>
+      )}
       {(app.status === "blocked" || isActionable(app.status)) && (
         <div className={cn("flex items-center gap-3 rounded-[10px] p-3", app.status === "failed" ? "bg-red-50" : "bg-orange-50")}>
           <span className={cn("ts-sm flex-1", app.status === "failed" ? "text-red-600" : "text-orange-600")}>
@@ -125,4 +134,29 @@ export function JobPanel({ app, savingReply, retrying, onClose, onResolve, onRet
       {isActionable(app.status) && <div><Btn variant="danger" size="sm" disabled={retrying} onClick={onDelete}><I.Delete2 />Delete</Btn></div>}
     </div>
   );
+}
+
+function useApplicationCompany(id: string) {
+  const queryClient = useQueryClient();
+  const { addEventListener, isConnected } = useRealtimeEvents();
+  const company = useQuery({
+    queryKey: queryKeys.jobApplication.company(id),
+    queryFn: ({ signal }) => fetchApplicationCompany(id, signal),
+  });
+
+  const refresh = useCallback(async () => {
+    const queryKey = queryKeys.jobApplication.company(id);
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    await queryClient.invalidateQueries({ queryKey, exact: true });
+  }, [id, queryClient]);
+
+  useEffect(() => addEventListener("APPLICATION_COMPANY_UPDATED", (data) => {
+    if (data?.id === id) void refresh();
+  }), [addEventListener, id, refresh]);
+
+  useEffect(() => {
+    if (isConnected) void refresh();
+  }, [isConnected, refresh]);
+
+  return company.data;
 }
