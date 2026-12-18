@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import "./App.css";
 import Home from "./pages/page";
-import { BrowserRouter, Outlet, Route, Routes, useLocation } from "react-router";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 import { Toaster } from "./components/ui/sonner";
 import { RealtimeEventProvider } from "./context/RealTimeEventContext";
 import Login from "./pages/login/page";
@@ -28,14 +28,10 @@ import Account from "./pages/settings/account/Account";
 import AdminPage from "./pages/settings/admin/page";
 import Resumes from "./pages/settings/resumes/Resumes";
 import FeedbackPage from "./pages/feedback/page";
-import FeedbackLayout from "./layout/FeedbackLayout";
-import NewFeedbackPage from "./pages/feedback/new/page";
-import FeedbackIssuePage from "./pages/feedback/issue/[id]/page";
 import { TooltipProvider } from "./components/ui/tooltip";
 import DashboardLayout from "./layout/DashboardLayout";
 import NotFound from "./pages/not-found/page";
 import AnalyticsPage from "./pages/analytics/page";
-import { SidebarProvider } from "./components/ui/sidebar";
 import { trackFernoPage } from "./lib/ferno";
 
 function FernoRouteTracker() {
@@ -90,41 +86,19 @@ function App() {
               />
 
               <Route element={<ProtectedLayout />}>
-                <Route
-                  element={
-                    <SidebarProvider>
-                      <Outlet />
-                    </SidebarProvider>
-                  }
-                >
-                  {/* Dashboard */}
-                  <Route element={<DashboardLayout />}>
-                    <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/job-search" element={<JobSearchPage />} />
-                    <Route path="/applications" element={<ApplicationsPage />} />
-                    <Route path="/analytics" element={<AnalyticsPage />} />
-                  </Route>
+                <Route element={<DashboardLayout />}>
+                  <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/job-search" element={<JobSearchPage />} />
+                  <Route path="/applications" element={<ApplicationsPage />} />
+                  <Route path="/analytics" element={<AnalyticsPage />} />
+                  <Route path="/feedback/:id?" element={<FeedbackPage />} />
+                </Route>
 
-                  {/* Feedback */}
-                  <Route element={<FeedbackLayout />}>
-                    <Route path="/feedback" element={<FeedbackPage />} />
-                    <Route path="/feedback/new" element={<NewFeedbackPage />} />
-                    <Route
-                      path="/feedback/:id"
-                      element={<FeedbackIssuePage />}
-                    />
-                  </Route>
-
-                  {/* Settings */}
-                  <Route path="/settings" element={<SettingsLayout />}>
-                    <Route
-                      path="application-profile"
-                      element={<ApplicationProfile />}
-                    />
-                    <Route path="account" element={<Account />} />
-                    <Route path="resumes" element={<Resumes />} />
-                    <Route path="admin" element={<AdminPage />} />
-                  </Route>
+                <Route path="/settings" element={<SettingsLayout />}>
+                  <Route path="application-profile" element={<ApplicationProfile />} />
+                  <Route path="account" element={<Account />} />
+                  <Route path="resumes" element={<Resumes />} />
+                  <Route path="admin" element={<AdminPage />} />
                 </Route>
               </Route>
 

@@ -1,0 +1,78 @@
+@theme {
+  --color-grey-25: #fafafa; --color-grey-50: #f2f2f2; --color-grey-100: #e4e4e4; --color-grey-200: #c8c8c8;
+  --color-grey-300: #adadad; --color-grey-400: #919191; --color-grey-500: #767676; --color-grey-600: #5e5e5e;
+  --color-grey-700: #474747; --color-grey-800: #2f2f2f; --color-grey-900: #181818;
+}
+
+@layer base {
+  .iris-redesign {
+    --color-purple-50: #f0ebff; --color-purple-100: #e1d6ff; --color-purple-200: #c3adff; --color-purple-300: #a485ff;
+    --color-purple-400: #865cff; --color-purple-500: #6833ff; --color-purple-600: #5329cc; --color-purple-700: #3e1f99;
+    --color-purple-800: #2a1466; --color-purple-900: #150a33;
+    --color-blue-50: #e6f4ff; --color-blue-100: #cce8ff; --color-blue-500: #008bfe; --color-blue-600: #006fcb;
+    --color-sky-50: #eaf7ff; --color-sky-100: #cce8ff; --color-sky-400: #54bdfb; --color-sky-600: #218ac8;
+    --color-green-50: #eafaee; --color-green-600: #26a646;
+    --color-red-50: #ffeeeb; --color-red-400: #ff7a60; --color-red-500: #ff5838; --color-red-600: #cc472d;
+    --color-orange-50: #fff5ed; --color-orange-500: #ff9845; --color-orange-600: #cc7a37;
+    --color-yellow-400: #f7b13c; --color-yellow-500: #f59e0b;
+    --color-pink-50: #ffebf6; --color-pink-600: #cc2d84;
+    --shadow-btn: 0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px rgba(23, 23, 23, 0.08);
+    color: var(--color-grey-900);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    font-feature-settings: "cv11", "ss03";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+@utility ts-title { font-family: var(--font-title); font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+@utility ts-h5 { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; }
+@utility ts-lg { font-family: var(--font-title); font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -0.03em; }
+@utility ts-md { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.03em; }
+@utility ts-md-bold { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.03em; }
+@utility ts-sm { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -0.02em; }
+@utility ts-sm-bold { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.03em; }
+@utility ts-xs { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: -0.01em; }
+@utility ts-2xs { font-size: 10px; line-height: 14px; font-weight: 500; letter-spacing: -0.01em; }
+
+
+.iris-redesign .feedback-editor .bn-root {
+  --bn-font-family: var(--font-sans);
+  --bn-colors-editor-text: var(--color-grey-900);
+  --bn-colors-disabled-text: var(--color-grey-400);
+}
+
+.iris-redesign .feedback-editor .bn-editor {
+  @apply ts-sm;
+  font-family: var(--font-sans);
+}
+
+.iris-redesign .feedback-editor [data-content-type="paragraph"] {
+  line-height: 20px;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@layer components {
+  .iris-redesign .skeleton {
+    background: linear-gradient(90deg, #f1f1f2 0%, #f7f7f8 40%, #f1f1f2 80%);
+    background-size: 200% 100%;
+    animation: iris-shimmer 1.4s linear infinite;
+  }
+}
+
+@keyframes iris-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iris-redesign .skeleton { animation: none; }
+}

@@ -1,200 +1,221 @@
-"use client";
-
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { countries } from "country-data-list";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
-import { History, Loader2, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 
+import { Input } from "@/components/redesign/form";
+import { CheckCircle, History, Loading, Location, Search } from "@/components/redesign/icons";
+import { Btn, Check, EmptyState, JobTitle, LinkPill, Logo, Shimmer, TableHead } from "@/components/redesign/ui";
+import { cn } from "@/lib/utils";
+import { ago } from "@/components/redesign/format";
 import { CountryDropdown } from "@/components/ui/country-dropdown";
-import type { Country } from "@/components/ui/country-dropdown";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/toast";
 import { queryKeys } from "@/querykeyfactory";
 import { applyToJob } from "@/services/job";
-import { fetchResumes, type Resume } from "@/services/resume";
-import {
-  fetchJobSearchHistory,
-  searchJobs,
-  type DiscoveredJob,
-  type JobSearchHistoryEntry,
-} from "@/services/jobSearch";
-import { cn } from "@/lib/utils";
+import { fetchResumes } from "@/services/resume";
+import { fetchJobSearchHistory, searchJobs, type DiscoveredJob, type JobSearchHistoryEntry } from "@/services/jobSearch";
 import { ResumeSelectionPopover } from "./ResumeSelectionPopover";
 
-dayjs.extend(relativeTime);
+const DATE_RANGE_LABELS = {
+  any: "Any time",
+  "1d": "Past 24 hours",
+  w: "Past week",
+  m: "Past month",
+  y: "Past year",
+} as const;
 
-const DATE_RANGE_OPTIONS = [
-  { value: "any", label: "Any time" },
-  { value: "1d", label: "Past 24 hours" },
-  { value: "w", label: "Past week" },
-  { value: "m", label: "Past month" },
-  { value: "y", label: "Past year" },
-] as const;
+type DateRange = keyof typeof DATE_RANGE_LABELS;
+type SearchFilters = { searchQuery: string; location: string; dateCutoff: DateRange };
+type SearchState =
+  | { status: "idle" | "loading" | "error" }
+  | { status: "ready"; jobs: DiscoveredJob[] };
 
-function normalizeDateCutoff(code: string | null | undefined): string {
-  if (code == null) return "any";
-  const n = code.trim().toLowerCase();
-  if (["any", "all", "anytime"].includes(n)) return "any";
-  if (["1d", "d", "day"].includes(n)) return "1d";
-  if (["w", "week", "7d"].includes(n)) return "w";
-  if (["m", "month", "30d"].includes(n)) return "m";
-  if (["y", "year"].includes(n)) return "y";
-  return DATE_RANGE_OPTIONS.some((o) => o.value === n) ? n : "any";
+const COLUMNS = "grid grid-cols-[38px_minmax(0,1fr)_200px_120px_120px] items-center";
+const NO_JOBS: DiscoveredJob[] = [];
+const RECENT_CHIP = "ts-sm inline-flex h-8 max-w-full items-center gap-1.5 rounded-[10px] border border-grey-100 px-2.5 text-grey-600 transition-colors hover:bg-grey-25 hover:text-grey-900 disabled:opacity-50";
+
+function normalizeDateRange(value?: string | null): DateRange {
+  switch (value?.trim().toLowerCase()) {
+    case "1d": case "d": case "day": return "1d";
+    case "w": case "week": case "7d": return "w";
+    case "m": case "month": case "30d": return "m";
+    case "y": case "year": return "y";
+    default: return "any";
+  }
 }
 
-function dateCutoffLabel(code: string | null | undefined): string {
-  if (code == null) return "Any time";
-  const map: Record<string, string> = {
-    "": "Any time",
-    any: "Any time",
-    all: "Any time",
-    anytime: "Any time",
-    "1d": "Past 24 hours",
-    d: "Past 24 hours",
-    day: "Past 24 hours",
-    w: "Past week",
-    week: "Past week",
-    "7d": "Past week",
-    m: "Past month",
-    month: "Past month",
-    "30d": "Past month",
-    y: "Past year",
-    year: "Past year",
+function findCountry(code: string | null) {
+  return countries.all.find((country) => country.alpha2 === code?.trim().toUpperCase());
+}
+
+function filtersFromUrl(params: URLSearchParams): SearchFilters {
+  return {
+    searchQuery: params.get("q")?.trim() ?? "",
+    location: findCountry(params.get("loc"))?.alpha2 ?? "NG",
+    dateCutoff: normalizeDateRange(params.get("date")),
   };
-  return map[code] ?? code;
 }
 
-function countryNameFromAlpha2(alpha2: string): string {
-  const c = countries.all.find(
-    (x) => x.alpha2?.toUpperCase() === alpha2.toUpperCase(),
-  );
-  return c?.name ?? alpha2;
-}
-
-function JobResultRow({
-  job,
-  applyingUrl,
-  selected,
-  onToggleSelected,
-  onApply,
-}: {
-  job: DiscoveredJob;
-  applyingUrl: string | null;
-  selected: boolean;
-  onToggleSelected: (url: string) => void;
-  onApply: (url: string) => void;
+function SearchForm({ filters, onChange, onSubmit, isSearching }: {
+  filters: SearchFilters;
+  onChange: (filters: SearchFilters) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  isSearching: boolean;
 }) {
-  const pending = applyingUrl === job.url;
-  const disabled = job.applied || pending;
-
-  const datePostedLabel = useMemo(() => {
-    if (!job.datePosted) return null;
-    const d = dayjs(job.datePosted);
-    if (!d.isValid()) return job.datePosted;
-    return d.fromNow();
-  }, [job.datePosted]);
-
+  const country = findCountry(filters.location);
   return (
-    <div
-      className={cn(
-        "group relative flex flex-row items-start gap-3 border-b border-border py-4 last:border-b-0 hover:bg-muted/50",
-      )}
-    >
-      <a
-        href={job.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${job.title} at ${job.companyName}`}
-        className="absolute inset-0"
+    <form onSubmit={onSubmit} className="grid gap-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_150px_auto]">
+      <Input
+        icon={<Search />}
+        aria-label="Role"
+        value={filters.searchQuery}
+        onChange={(event) => onChange({ ...filters, searchQuery: event.target.value })}
+        placeholder="Role, e.g. Product Designer"
       />
-      <div className="relative z-10 shrink-0 pt-1">
-        <Checkbox
-          aria-label={`Select ${job.title} at ${job.companyName}`}
-          checked={selected}
-          onCheckedChange={() => onToggleSelected(job.url)}
-        />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="truncate font-semibold text-foreground transition-colors group-hover:text-purple-600">
-            {job.title}
-          </span>
-          {datePostedLabel ? (
-            <span className="shrink-0 text-sm text-muted-foreground">
-              {datePostedLabel}
-            </span>
-          ) : null}
-        </div>
-        <p className="mt-1 truncate text-sm text-foreground">
-          {job.companyName}
-        </p>
-      </div>
+      <CountryDropdown
+        aria-label={`Location: ${country?.name ?? "Select country"}`}
+        defaultValue={country?.alpha3}
+        onChange={(value) => onChange({ ...filters, location: value.alpha2 })}
+        placeholder="Select location"
+        icon={<Location className="size-4 shrink-0 text-grey-400" />}
+        className="ts-sm h-[38px] rounded-[10px] border-grey-100 bg-white text-grey-900 hover:border-grey-200 focus:border-purple-300 focus:ring-[3px] focus:ring-purple-50 [&>svg]:shrink-0 [&>svg]:text-grey-500"
+        popoverClassName="iris-redesign rounded-[16px] border-grey-100 bg-white text-grey-900 ring-0 [&_[cmdk-input]]:ts-sm [&_[cmdk-input]]:placeholder:text-grey-400 [&_[cmdk-item]]:ts-sm [&_[cmdk-item]]:aria-selected:bg-grey-50 [&_[cmdk-item]]:aria-selected:text-grey-900"
+      />
+      <Select
+        value={filters.dateCutoff}
+        onValueChange={(value) => onChange({ ...filters, dateCutoff: normalizeDateRange(value) })}
+      >
+        <SelectTrigger aria-label="Posted" className="w-full data-[size=default]:h-[38px]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="iris-redesign">
+          <SelectGroup>
+            {Object.entries(DATE_RANGE_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>{label}</SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      <Btn type="submit" variant="dark" size="md" disabled={isSearching}>
+        {isSearching ? <Loading className="animate-spin" /> : <Search />}
+        Search
+      </Btn>
+    </form>
+  );
+}
 
-      <div className="relative z-10 shrink-0 pt-0.5">
-        <Button
-          type="button"
-          size="sm"
-          disabled={disabled}
-          onClick={() => onApply(job.url)}
-        >
-          {job.applied ? (
-            "Applied"
-          ) : pending ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-          ) : (
-            "Apply now"
-          )}
-        </Button>
-      </div>
+function HistoryChip({ entry, disabled, onUse }: {
+  entry: JobSearchHistoryEntry;
+  disabled: boolean;
+  onUse: (entry: JobSearchHistoryEntry) => void;
+}) {
+  const country = findCountry(entry.location)?.name ?? entry.location;
+  return (
+    <button type="button" className={RECENT_CHIP} onClick={() => onUse(entry)} disabled={disabled}
+      title={`${DATE_RANGE_LABELS[normalizeDateRange(entry.dateCutoff)]} · Searched ${ago(entry.requestedAt)}`}>
+      <span className="truncate">{entry.searchQuery}</span>
+      {country && <span className="shrink-0 text-grey-400">· {country}</span>}
+    </button>
+  );
+}
+
+function SearchHistory({ entries, status, isSearching, onUse }: {
+  entries: JobSearchHistoryEntry[];
+  status: "pending" | "error" | "success";
+  isSearching: boolean;
+  onUse: (entry: JobSearchHistoryEntry) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex min-h-8 flex-wrap items-center gap-2">
+      <span className="ts-sm mr-1 inline-flex items-center gap-1.5 text-grey-400 [&_svg]:size-4"><History />Recent</span>
+      {status === "pending" && [0, 1, 2].map((index) => <Shimmer key={index} className="h-8 w-32" />)}
+      {status === "error" && <span className="ts-sm text-grey-400">Couldn't load recent searches.</span>}
+      {status === "success" && entries.length === 0 && <span className="ts-sm text-grey-400">Your searches will show up here.</span>}
+      {entries.slice(0, 5).map((entry) => (
+        <HistoryChip key={historyKey(entry)} entry={entry} disabled={isSearching} onUse={onUse} />
+      ))}
+      {entries.length > 5 && (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild><Btn variant="outline">All searches</Btn></PopoverTrigger>
+          <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))]">
+            <h2 className="ts-sm-bold mb-2 text-grey-900">Recent searches</h2>
+            <div className="flex max-h-72 flex-wrap gap-2 overflow-y-auto">
+              {entries.map((entry) => <HistoryChip key={historyKey(entry)} entry={entry} disabled={isSearching}
+                onUse={(selected) => { setOpen(false); onUse(selected); }} />)}
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }
 
-function HistoryEntryRow({
-  entry,
-  onUseSearch,
-}: {
-  entry: JobSearchHistoryEntry;
-  onUseSearch: (entry: JobSearchHistoryEntry) => void;
+function historyKey(entry: JobSearchHistoryEntry) {
+  return JSON.stringify([entry.searchQuery, entry.location, entry.dateCutoff, entry.requestedAt]);
+}
+
+function ResultRow({ job, started, pending, selected, onSelect, onApply }: {
+  job: DiscoveredJob;
+  started: boolean;
+  pending: boolean;
+  selected: boolean;
+  onSelect: (checked: boolean) => void;
+  onApply: () => void;
 }) {
+  const done = job.applied || started;
+  const posted = job.datePosted && (Number.isNaN(Date.parse(job.datePosted)) ? job.datePosted : ago(job.datePosted));
   return (
-    <div className="flex flex-row items-start gap-3 border-b border-border py-3 last:border-b-0">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="truncate font-semibold text-foreground">
-            {entry.searchQuery}
-          </span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {dayjs(entry.requestedAt).format("MMM D, YYYY h:mm A")}
-          </span>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {countryNameFromAlpha2(entry.location)} ·{" "}
-          {dateCutoffLabel(entry.dateCutoff)}
-        </p>
+    <div className={cn(COLUMNS, "h-16 border-b border-grey-50 px-2 transition-colors hover:bg-grey-25")}>
+      {done || pending ? <span /> : <Check label={`Select ${job.title} at ${job.companyName}`} checked={selected} onChange={onSelect} />}
+      <div className="flex min-w-0 items-center gap-3 px-3">
+        <Logo name={job.companyName} url={job.url} />
+        <JobTitle title={job.title} company={job.companyName} />
       </div>
-      <div className="shrink-0 pt-0.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => onUseSearch(entry)}
-        >
-          Use search
-        </Button>
+      <span className="min-w-0 px-3"><LinkPill href={job.url} /></span>
+      <span className="ts-sm px-3 text-grey-400">{posted || "—"}</span>
+      <span className="flex justify-end px-1">
+        {done ? <span className="ts-sm inline-flex items-center gap-1.5 text-green-600 [&_svg]:size-4"><CheckCircle />{started ? "Applying" : "Applied"}</span> :
+          <Btn variant="quiet" disabled={pending} aria-label={`Apply to ${job.title} at ${job.companyName}`} onClick={onApply}>
+            {pending ? "Starting…" : "Apply"}
+          </Btn>}
+      </span>
+    </div>
+  );
+}
+
+function SearchResults({ jobs, started, applying, selected, onSelect, onSelectAll, onApply, selectionActions }: {
+  jobs: DiscoveredJob[];
+  started: Set<string>;
+  applying: Set<string>;
+  selected: Set<string>;
+  onSelect: (url: string, checked: boolean) => void;
+  onSelectAll: (urls: string[]) => void;
+  onApply: (url: string) => void;
+  selectionActions: ReactNode;
+}) {
+  const available = jobs.filter((job) => !job.applied && !started.has(job.url) && !applying.has(job.url));
+  const selectedCount = available.filter((job) => selected.has(job.url)).length;
+  const allSelected = available.length > 0 && selectedCount === available.length;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-h-[38px] flex-wrap items-center justify-between gap-3">
+        <span className="ts-sm text-grey-500">{jobs.length} {jobs.length === 1 ? "role" : "roles"}{selectedCount > 0 && ` · ${selectedCount} selected`}</span>
+        {selectionActions}
+      </div>
+      <div className="overflow-x-auto" role="region" aria-label="Search results" tabIndex={0}>
+        <div className="min-w-[640px]">
+          <TableHead className={COLUMNS}>
+            {available.length > 0 ? <Check header label="Select all jobs" checked={allSelected} indeterminate={!allSelected && selectedCount > 0}
+              onChange={(checked) => onSelectAll(checked ? available.map((job) => job.url) : [])} /> : <span />}
+            <span className="px-3">Role</span><span className="px-3">Posting</span><span className="px-3">Posted</span><span />
+          </TableHead>
+          {jobs.map((job) => <ResultRow key={job.url} job={job} started={started.has(job.url)}
+            pending={applying.has(job.url)} selected={selected.has(job.url)} onSelect={(checked) => onSelect(job.url, checked)} onApply={() => onApply(job.url)} />)}
+        </div>
       </div>
     </div>
   );
@@ -203,448 +224,146 @@ function HistoryEntryRow({
 export default function SearchJobsTab() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState("");
-  // UI select value is always a string; "any" is our sentinel for "no cutoff".
-  const [dateCutoff, setDateCutoff] = useState<string>("any");
-  const [selectedCountry, setSelectedCountry] = useState<Country | null>(null);
-  const [jobs, setJobs] = useState<DiscoveredJob[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [applyingUrl, setApplyingUrl] = useState<string | null>(null);
-  const [selectedJobUrls, setSelectedJobUrls] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [applyPopoverOpen, setApplyPopoverOpen] = useState(false);
-  const [selectedResumeId, setSelectedResumeId] = useState<string>("");
-  const [isBulkApplying, setIsBulkApplying] = useState(false);
-  const didHydrateFromUrlRef = useRef(false);
-  const didAutoSearchFromHistoryRef = useRef(false);
+  const [filters, setFilters] = useState(() => filtersFromUrl(searchParams));
+  const [search, setSearch] = useState<SearchState>({ status: "idle" });
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [started, setStarted] = useState<Set<string>>(() => new Set());
+  const [applying, setApplying] = useState<Set<string>>(() => new Set());
+  const [resumePickerOpen, setResumePickerOpen] = useState(false);
+  const [resumeChoice, setResumeChoice] = useState("");
+  const initialSearchStarted = useRef(false);
+  const searchInFlight = useRef(false);
 
-  const nigeriaCountry = useMemo(() => {
-    const c = countries.all.find((x) => x.alpha3 === "NGA");
-    return c as Country | undefined;
-  }, []);
+  const history = useQuery({ queryKey: queryKeys.jobSearch.history(), queryFn: fetchJobSearchHistory });
+  const { data: resumes = [] } = useQuery({ queryKey: queryKeys.resume.all, queryFn: fetchResumes });
+  const resumeId = (resumes.find((resume) => resume.id === resumeChoice) ?? resumes.find((resume) => resume.isActive) ?? resumes[0])?.id ?? "";
+
+  const runSearch = useCallback(async (next: SearchFilters) => {
+    const query = next.searchQuery.trim();
+    if (searchInFlight.current || !query) return;
+    searchInFlight.current = true;
+    initialSearchStarted.current = true;
+
+    setFilters({ ...next, searchQuery: query });
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      params.set("q", query);
+      params.set("loc", next.location);
+      params.set("date", next.dateCutoff);
+      return params;
+    }, { replace: true });
+    setSearch({ status: "loading" });
+    setSelected(new Set());
+    setResumePickerOpen(false);
+
+    try {
+      const { jobs } = await searchJobs({ ...next, searchQuery: query, dateCutoff: next.dateCutoff === "any" ? null : next.dateCutoff });
+      setSearch({ status: "ready", jobs });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.jobSearch.history() });
+    } catch (error) {
+      setSearch({ status: "error" });
+      toast.error(error instanceof Error ? error.message : "Job search failed");
+    } finally {
+      searchInFlight.current = false;
+    }
+  }, [queryClient, setSearchParams]);
+
+  const repeatSearch = useCallback((entry: JobSearchHistoryEntry) => {
+    const country = findCountry(entry.location);
+    if (!country && entry.location) toast.info("That location was not recognized. Searching in Nigeria.");
+    void runSearch({ searchQuery: entry.searchQuery, location: country?.alpha2 ?? "NG", dateCutoff: normalizeDateRange(entry.dateCutoff) });
+  }, [runSearch]);
 
   useEffect(() => {
-    if (nigeriaCountry) {
-      setSelectedCountry((prev) => prev ?? nigeriaCountry);
+    if (initialSearchStarted.current) return;
+    const fromUrl = filtersFromUrl(searchParams);
+    if (fromUrl.searchQuery) {
+      void runSearch(fromUrl);
+    } else if (history.data?.length) {
+      repeatSearch(history.data[0]);
     }
-  }, [nigeriaCountry]);
+  }, [history.data, repeatSearch, runSearch, searchParams]);
 
-  const { data: historyEntries = [] } = useQuery({
-    queryKey: queryKeys.jobSearch.history(),
-    queryFn: fetchJobSearchHistory,
-  });
-
-  const { data: resumes = [] } = useQuery<Resume[]>({
-    queryKey: queryKeys.resume.all,
-    queryFn: fetchResumes,
-  });
-
-  useEffect(() => {
-    if (
-      selectedResumeId &&
-      resumes.some((resume) => resume.id === selectedResumeId)
-    ) {
-      return;
-    }
-    const defaultResume =
-      resumes.find((resume) => resume.isActive) ?? resumes[0];
-    setSelectedResumeId(defaultResume?.id ?? "");
-  }, [resumes, selectedResumeId]);
-
-  const runSearch = useCallback(
-    async (args: {
-      searchQuery: string;
-      location: string;
-      dateCutoff: string | null;
-    }) => {
-      setIsSearching(true);
-      try {
-        const data = await searchJobs(args);
-        setJobs(data.jobs);
-        setSelectedJobUrls(new Set());
-        setApplyPopoverOpen(false);
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.jobSearch.history(),
-        });
-        toast.success(
-          data.jobs.length === 0
-            ? "No jobs matched"
-            : `Found ${data.jobs.length} job(s)`,
-        );
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Job search failed");
-      } finally {
-        setIsSearching(false);
-      }
-    },
-    [queryClient],
-  );
-
-  const locationAlpha2 = selectedCountry?.alpha2 ?? "NG";
-
-  const setSearchUrlParams = useCallback(
-    (args: {
-      searchQuery: string;
-      locationAlpha2: string;
-      dateCutoff: string;
-    }) => {
-      const next = new URLSearchParams(searchParams);
-      next.set("q", args.searchQuery);
-      next.set("loc", args.locationAlpha2.toUpperCase());
-      next.set("date", normalizeDateCutoff(args.dateCutoff));
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
-
-  const applyHistoryEntry = useCallback(
-    (entry: JobSearchHistoryEntry, opts?: { closePopover?: boolean }) => {
-      setSearchQuery(entry.searchQuery);
-      setDateCutoff(normalizeDateCutoff(entry.dateCutoff));
-      const match = countries.all.find(
-        (c) => c.alpha2?.toUpperCase() === entry.location.toUpperCase(),
-      ) as Country | undefined;
-      if (match) {
-        setSelectedCountry(match);
-      } else {
-        setSelectedCountry(null);
-        toast.info(
-          "Location was not recognized; pick a country from the list.",
-        );
-      }
-      if (opts?.closePopover) setHistoryOpen(false);
-
-      const normalizedDate = normalizeDateCutoff(entry.dateCutoff);
-      const locAlpha2 = match?.alpha2 ?? entry.location ?? "NG";
-      setSearchUrlParams({
-        searchQuery: entry.searchQuery,
-        locationAlpha2: locAlpha2,
-        dateCutoff: normalizedDate,
-      });
-      void runSearch({
-        searchQuery: entry.searchQuery,
-        location: locAlpha2,
-        dateCutoff: normalizedDate === "any" ? null : normalizedDate,
-      });
-    },
-    [runSearch, setSearchUrlParams],
-  );
-
-  useEffect(() => {
-    if (didHydrateFromUrlRef.current) return;
-    didHydrateFromUrlRef.current = true;
-
-    const qParam = searchParams.get("q")?.trim() ?? "";
-    const locParam = searchParams.get("loc")?.trim() ?? "";
-    const dateParam = normalizeDateCutoff(searchParams.get("date"));
-
-    const nextQuery = qParam;
-    const nextDateCutoff = dateParam;
-
-    let nextSelectedCountry: Country | null = null;
-    if (locParam) {
-      const match = countries.all.find(
-        (c) => c.alpha2?.toUpperCase() === locParam.toUpperCase(),
-      ) as Country | undefined;
-      nextSelectedCountry = match ?? null;
-    }
-
-    if (nextQuery) setSearchQuery(nextQuery);
-    setDateCutoff(nextDateCutoff);
-    if (nextSelectedCountry) setSelectedCountry(nextSelectedCountry);
-
-    if (nextQuery) {
-      const loc = nextSelectedCountry?.alpha2 ?? "NG";
-      const next = new URLSearchParams(searchParams);
-      next.set("q", nextQuery);
-      next.set("loc", loc.toUpperCase());
-      next.set("date", nextDateCutoff);
-      setSearchParams(next, { replace: true });
-
-      void runSearch({
-        searchQuery: nextQuery,
-        location: loc,
-        dateCutoff: nextDateCutoff === "any" ? null : nextDateCutoff,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (didAutoSearchFromHistoryRef.current) return;
-    // If URL hydration already ran a query this mount, history must not override.
-    if (!didHydrateFromUrlRef.current) return;
-    const qParam = searchParams.get("q")?.trim() ?? "";
-    if (qParam) return;
-    if (historyEntries.length === 0) return;
-
-    didAutoSearchFromHistoryRef.current = true;
-    applyHistoryEntry(historyEntries[0]);
-  }, [applyHistoryEntry, historyEntries, searchParams]);
-
-  const handleSearch = () => {
-    const q = searchQuery.trim();
-    if (!q) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!filters.searchQuery.trim()) {
       toast.error("Enter a search query");
       return;
     }
-    setSearchUrlParams({
-      searchQuery: q,
-      locationAlpha2,
-      dateCutoff,
-    });
-    void runSearch({
-      searchQuery: q,
-      location: locationAlpha2,
-      dateCutoff: dateCutoff === "any" ? null : dateCutoff,
-    });
-  };
+    void runSearch(filters);
+  }
 
-  const handleApply = async (url: string) => {
-    setApplyingUrl(url);
-    try {
-      await applyToJob({ jobUrl: url });
-      toast.success("Application started");
-      setJobs((prev) =>
-        prev.map((j) => (j.url === url ? { ...j, applied: true } : j)),
-      );
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to apply");
-    } finally {
-      setApplyingUrl(null);
-    }
-  };
+  const jobs = search.status === "ready" ? search.jobs : NO_JOBS;
+  const selectedUrls = jobs.filter((job) => selected.has(job.url) && !job.applied && !started.has(job.url) && !applying.has(job.url)).map((job) => job.url);
 
-  const selectedJobs = jobs.filter((job) => selectedJobUrls.has(job.url));
-  const allJobsSelected =
-    jobs.length > 0 && selectedJobUrls.size === jobs.length;
-
-  const toggleJobSelection = (url: string) => {
-    setSelectedJobUrls((current) => {
+  function toggleSelection(url: string, checked: boolean) {
+    setSelected((current) => {
       const next = new Set(current);
-      if (next.has(url)) next.delete(url);
-      else next.add(url);
+      if (checked) next.add(url);
+      else next.delete(url);
       return next;
     });
-  };
+  }
 
-  const toggleAllJobs = () => {
-    const shouldClear = selectedJobUrls.size > 0;
-    setSelectedJobUrls(
-      shouldClear ? new Set() : new Set(jobs.map((job) => job.url)),
-    );
-    if (shouldClear) setApplyPopoverOpen(false);
-  };
+  async function startApplications(urls: string[], selectedResumeId?: string) {
+    const eligible = [...new Set(urls)].filter((url) => !applying.has(url) && !started.has(url) && jobs.some((job) => job.url === url && !job.applied));
+    if (!eligible.length) return;
+    setApplying((current) => new Set([...current, ...eligible]));
+    if (selectedResumeId) setResumePickerOpen(false);
 
-  const confirmBulkApply = async () => {
-    if (!selectedResumeId || selectedJobs.length === 0 || isBulkApplying)
-      return;
+    const results = await Promise.allSettled(eligible.map((jobUrl) => applyToJob({ jobUrl, resumeId: selectedResumeId })));
+    const successes = eligible.filter((_, index) => results[index].status === "fulfilled");
+    setApplying((current) => new Set([...current].filter((url) => !eligible.includes(url))));
+    setStarted((current) => new Set([...current, ...successes]));
+    setSelected((current) => new Set([...current].filter((url) => !successes.includes(url))));
+    if (successes.length) void queryClient.invalidateQueries({ queryKey: queryKeys.jobApplication.lists() });
 
-    setIsBulkApplying(true);
-    try {
-      const results = await Promise.all(
-        selectedJobs.map(async (job) => {
-          try {
-            await applyToJob({ jobUrl: job.url, resumeId: selectedResumeId });
-            return { url: job.url, success: true };
-          } catch {
-            return { url: job.url, success: false };
-          }
-        }),
-      );
-      const successfulUrls = new Set(
-        results.filter((result) => result.success).map((result) => result.url),
-      );
-      const failedCount = results.length - successfulUrls.size;
-
-      setJobs((current) =>
-        current.map((job) =>
-          successfulUrls.has(job.url) ? { ...job, applied: true } : job,
-        ),
-      );
-      setSelectedJobUrls(new Set());
-      setApplyPopoverOpen(false);
-
-      if (failedCount > 0) {
-        toast.error(
-          `${successfulUrls.size} application(s) started; ${failedCount} failed`,
-        );
-      } else {
-        toast.success(`${successfulUrls.size} application(s) started`);
-      }
-    } finally {
-      setIsBulkApplying(false);
+    const failed = eligible.length - successes.length;
+    if (failed === 0) {
+      toast.success(successes.length === 1 ? "Application started" : `${successes.length} applications started`);
+    } else if (eligible.length === 1 && results[0].status === "rejected" && results[0].reason instanceof Error) {
+      toast.error(results[0].reason.message);
+    } else {
+      toast.error(`${successes.length} application(s) started, ${failed} failed`);
     }
-  };
-
-  const handleUseSearch = (entry: JobSearchHistoryEntry) => {
-    applyHistoryEntry(entry, { closePopover: true });
-  };
+  }
 
   return (
-    <div className="flex w-full flex-col gap-6 ">
-      <div className="min-h-[6.5rem] md:min-h-[4.5rem]">
-        {selectedJobUrls.size > 0 ? (
-          <div className="flex min-h-[6.5rem] items-center md:min-h-[4.5rem]">
+    <>
+      <div className="flex flex-col gap-3">
+        <SearchForm filters={filters} onChange={setFilters} onSubmit={submit} isSearching={search.status === "loading"} />
+        <SearchHistory entries={history.data ?? []} status={history.status} isSearching={search.status === "loading"} onUse={repeatSearch} />
+      </div>
+      {search.status === "idle" && <EmptyState art="favorite" title="Search for your next role"
+        body="Iris looks across job boards. Pick the ones you like and apply to all of them at once." />}
+      {search.status === "loading" && <div className="grid gap-2" role="status" aria-label="Searching">
+        <Shimmer className="h-11" />{[0, 1, 2, 3, 4].map((index) => <Shimmer key={index} className="h-16" />)}
+      </div>}
+      {search.status === "error" && <EmptyState art="pending" title="Search couldn't finish" body="Try your search again." />}
+      {search.status === "ready" && (jobs.length === 0 ? <EmptyState art="pending" title="No roles found"
+        body="Try a broader title, another country, or a longer date range." /> : (
+        <SearchResults jobs={jobs} started={started} applying={applying} selected={selected}
+          onSelect={toggleSelection} onSelectAll={(urls) => setSelected(new Set(urls))} onApply={(url) => void startApplications([url])}
+          selectionActions={selectedUrls.length > 0 && <div className="flex gap-2">
+            <Btn variant="outline" size="md" onClick={() => { setSelected(new Set()); setResumePickerOpen(false); }}>Clear</Btn>
             <ResumeSelectionPopover
-              selectedCount={selectedJobUrls.size}
+              selectedCount={selectedUrls.length}
               resumes={resumes}
-              selectedResumeId={selectedResumeId}
-              onResumeChange={setSelectedResumeId}
-              isLoading={isBulkApplying}
-              open={applyPopoverOpen}
-              onOpenChange={setApplyPopoverOpen}
-              onConfirm={() => void confirmBulkApply()}
+              selectedResumeId={resumeId}
+              onResumeChange={setResumeChoice}
+              isLoading={false}
+              open={resumePickerOpen}
+              onOpenChange={setResumePickerOpen}
+              onConfirm={() => { if (resumeId) void startApplications(selectedUrls, resumeId); }}
               triggerLabel="Apply to"
+              trigger={<Btn variant="dark" size="md">Apply to {selectedUrls.length}</Btn>}
               description="Use this resume for the selected jobs."
               emptyMessage="Upload a resume before applying."
               confirmLabel="Confirm application"
             />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-3 md:flex-row md:flex-nowrap sm:flex-wrap sm:items-end justify-between items-center">
-              <div className="flex flex-row gap-3 justify-between w-full flex-3/4">
-                <div className="min-w-0 flex-1 w-[70%]">
-                  <label className="mb-1.5 block text-sm font-medium text-foreground">
-                    Search
-                  </label>
-                  <Input
-                    placeholder="Job title, keywords, stack…"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleSearch();
-                    }}
-                  />
-                </div>
-                <div className="w">
-                  <label className="mb-1.5 block text-sm font-medium text-foreground">
-                    Date range
-                  </label>
-                  <Select value={dateCutoff} onValueChange={setDateCutoff}>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Date range" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DATE_RANGE_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="min-w-0 ">
-                  <label className="mb-1.5 block text-sm font-medium text-foreground">
-                    Location
-                  </label>
-                  <CountryDropdown
-                    defaultValue={selectedCountry?.alpha3 ?? "NGA"}
-                    onChange={setSelectedCountry}
-                    placeholder="Select location"
-                    slim
-                  />
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-1/4 justify-end">
-                <Button
-                  type="button"
-                  onClick={handleSearch}
-                  disabled={isSearching}
-                  className="h-8"
-                >
-                  {isSearching ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  ) : (
-                    <Search className="h-4 w-4" aria-hidden />
-                  )}
-                  <span className="ml-0.5">Search</span>
-                </Button>
-                <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
-                  <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" className="h-8">
-                      <History className="h-4 w-4" aria-hidden />
-                      <span className="">History</span>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    className="w-[min(100vw-2rem,28rem)] p-0"
-                    align="center"
-                  >
-                    <div className="border-b border-border px-3 py-2 text-sm font-medium">
-                      Recent searches
-                    </div>
-                    <div className="max-h-80 overflow-y-auto px-2 pb-2">
-                      {historyEntries.length === 0 ? (
-                        <p className="px-2 py-6 text-center text-sm text-muted-foreground">
-                          No history yet. Run a search to see it here.
-                        </p>
-                      ) : (
-                        historyEntries.map((entry, i) => (
-                          <HistoryEntryRow
-                            key={`${entry.requestedAt}-${i}`}
-                            entry={entry}
-                            onUseSearch={handleUseSearch}
-                          />
-                        ))
-                      )}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-lg border border-border bg-card">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-sm font-medium">
-          <div className="flex min-w-0 items-center gap-2">
-            <Checkbox
-              aria-label={
-                allJobsSelected ? "Cancel selection" : "Select all jobs"
-              }
-              checked={
-                allJobsSelected
-                  ? true
-                  : selectedJobUrls.size > 0
-                    ? "indeterminate"
-                    : false
-              }
-              onCheckedChange={toggleAllJobs}
-            />
-            <span className="truncate">
-              {searchQuery.trim() ? `${searchQuery.trim()} jobs` : "Jobs"}
-            </span>
-            {selectedJobUrls.size > 0 ? (
-              <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                {selectedJobUrls.size} selected
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <div className="px-4 pb-2">
-          {jobs.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
-              {isSearching ? "Searching…" : "Run a search to see jobs here."}
-            </p>
-          ) : (
-            jobs.map((job) => (
-              <JobResultRow
-                key={job.url}
-                job={job}
-                applyingUrl={applyingUrl}
-                selected={selectedJobUrls.has(job.url)}
-                onToggleSelected={toggleJobSelection}
-                onApply={handleApply}
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </div>
+          </div>}
+        />
+      ))}
+    </>
   );
 }

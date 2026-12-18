@@ -1,580 +1,256 @@
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { toast } from "@/hooks/toast";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FeedbackEditor } from "@/components/feedback/FeedbackEditor";
+import { IssueTypePill, PanelError, ResolvedPill, Vote } from "@/components/feedback/feedback-ui";
+import { useFeedbackEditor, type useIssueVote } from "@/components/feedback/use-feedback";
+import { Btn, Detail, IconBtn, PanelSection, Pill, Rule, Shimmer, StatusPill } from "@/components/redesign/ui";
 import { cn } from "@/lib/utils";
+import { ago } from "@/components/redesign/format";
+import * as I from "@/components/redesign/icons";
+import { toast } from "@/hooks/toast";
 import { queryKeys } from "@/querykeyfactory";
 import {
   createIssueComment,
   fetchIssue,
   fetchIssueComments,
   markIssueResolved,
-  undoUpvoteIssue,
   undoUpvoteIssueComment,
-  upvoteIssue,
   upvoteIssueComment,
   type IssueComment,
+  type IssueDetail,
+  type IssueJobApplication,
 } from "@/services/issue";
 import { useUserStore } from "@/zustand/userstore";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
-import {
-  ArrowBigUp,
-  CheckCircle2,
-  Copy,
-  MessageSquare,
-  Sparkles,
-} from "lucide-react";
-import { useMemo, useState } from "react";
-import { useParams } from "react-router";
-
-import "@blocknote/core/fonts/inter.css";
-import { en } from "@blocknote/core/locales";
-import { BlockNoteSchema, defaultBlockSpecs } from "@blocknote/core";
-import { useCreateBlockNote } from "@blocknote/react";
-import { BlockNoteView } from "@blocknote/shadcn";
-import "@blocknote/shadcn/style.css";
-
-dayjs.extend(relativeTime);
+import { Copy } from "lucide-react";
 
 const COMMENTS_LIMIT = 20;
 
-function toTitleCase(str: string): string {
-  return str.charAt(0).toUpperCase() + str.slice(1);
-}
-
-function getJobStatusTextStyles(status?: string): string {
-  switch (status) {
-    case "applied":
-      return "text-green-600";
-    case "processing":
-      return "text-amber-500 animate-pulse";
-    case "failed":
-      return "text-red-500";
-    case "blocked":
-      return "text-pink-500";
-    default:
-      return "text-muted-foreground";
-  }
-}
-
-function getJobStatusIconStyles(status?: string): string {
-  switch (status) {
-    case "applied":
-      return "bg-green-600 opacity-50";
-    case "processing":
-      return "bg-amber-500 animate-pulse opacity-50";
-    case "failed":
-      return "bg-red-500 opacity-50";
-    case "blocked":
-      return "bg-pink-500 opacity-50";
-    default:
-      return "bg-muted-foreground animate-pulse";
-  }
-}
-
-export default function FeedbackIssuePage() {
-  const { id } = useParams();
-  const { user } = useUserStore();
-
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-
-  const issueId = id ?? "";
-
-  const schema = useMemo(() => {
-    const disallowedBlockTypes = new Set([
-      "heading",
-      "image",
-      "video",
-      "audio",
-      "file",
-    ]);
-
-    const blockSpecs = Object.fromEntries(
-      Object.entries(defaultBlockSpecs).filter(
-        ([blockType]) => !disallowedBlockTypes.has(blockType),
-      ),
-    );
-
-    return BlockNoteSchema.create({
-      blockSpecs,
-    });
-  }, []);
-
-  const editor = useCreateBlockNote({
-    schema,
-    dictionary: {
-      ...en,
-      placeholders: {
-        ...en.placeholders,
-        emptyDocument: "Add a comment…",
-        default: "Add a comment…",
-      },
-    },
+export default function IssuePanel({
+  id,
+  onClose,
+  vote,
+}: {
+  id: string;
+  onClose: () => void;
+  vote: ReturnType<typeof useIssueVote>;
+}) {
+  const user = useUserStore((store) => store.user);
+  const queryClient = useQueryClient();
+  const issue = useQuery({
+    queryKey: queryKeys.issue.detail(id),
+    queryFn: () => fetchIssue(id),
   });
-
-  const issueQuery = useQuery({
-    queryKey: queryKeys.issue.detail(issueId),
-    queryFn: () => fetchIssue(issueId),
-    enabled: Boolean(issueId),
-  });
-
-  const issue = issueQuery.data;
-  const canResolve = Boolean(issue && (user?.isAdmin || issue.isUserOwner));
-  const votesDisabled = Boolean(issue?.isResolved);
-
-  const commentsQuery = useInfiniteQuery({
-    queryKey: queryKeys.issue.comments(issueId),
-    enabled: Boolean(issueId),
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
-      fetchIssueComments({
-        id: issueId,
-        page: pageParam,
-        limit: COMMENTS_LIMIT,
-      }),
-    getNextPageParam: (lastPage) => {
-      const loadedSoFar = lastPage.page * lastPage.limit;
-      return loadedSoFar < lastPage.total ? lastPage.page + 1 : undefined;
-    },
-  });
-
-  const comments = useMemo(() => {
-    const pages = commentsQuery.data?.pages ?? [];
-    return pages.flatMap((p) => p.data);
-  }, [commentsQuery.data]);
-
-  const totalComments = commentsQuery.data?.pages?.[0]?.total ?? 0;
-  const hasMoreComments = comments.length < totalComments;
-
-  const issueVoteMutation = useMutation({
-    mutationFn: async () => {
-      if (!issue) return;
-      if (issue.userUpvoted) {
-        await undoUpvoteIssue(issue.id);
-      } else {
-        await upvoteIssue(issue.id);
-      }
-    },
-    onSuccess: async () => {
-      await issueQuery.refetch();
-    },
-    onError: (e) => {
-      toast.error((e as Error)?.message ?? "Failed to vote");
-    },
-  });
-
-  const commentVoteMutation = useMutation({
-    mutationFn: async (comment: IssueComment) => {
-      if (comment.userUpvoted) {
-        await undoUpvoteIssueComment({ id: issueId, commentId: comment.id });
-      } else {
-        await upvoteIssueComment({ id: issueId, commentId: comment.id });
-      }
-    },
-    onSuccess: async () => {
-      await commentsQuery.refetch();
-      await issueQuery.refetch();
-    },
-    onError: (e) => {
-      toast.error((e as Error)?.message ?? "Failed to vote");
-    },
-  });
-
-  const resolveMutation = useMutation({
-    mutationFn: async () => {
-      if (!issue) return;
-      await markIssueResolved(issue.id);
-    },
-    onSuccess: async () => {
+  const resolve = useMutation({
+    mutationFn: () => markIssueResolved(id),
+    onSuccess: () => {
       toast.success("Issue resolved");
-      await issueQuery.refetch();
+      return refreshIssue(queryClient, id);
     },
-    onError: (e) => {
-      toast.error((e as Error)?.message ?? "Failed to resolve issue");
-    },
+    onError: (error) => toast.error(error.message),
   });
 
-  const onSubmitComment = async () => {
-    if (!issue) return;
-    if (issue.isResolved) {
-      toast.error("Comments are disabled on resolved issues");
-      return;
-    }
-    try {
-      setIsSubmittingComment(true);
-      const commentJson = JSON.stringify(editor.document);
-      const commentText = await editor.blocksToMarkdownLossy(editor.document);
-      if (!commentText.trim()) {
-        toast.error("Comment cannot be empty");
-        return;
-      }
-      await createIssueComment({ id: issue.id, commentJson, commentText });
-      toast.success("Comment posted");
-      await commentsQuery.refetch();
-      await issueQuery.refetch();
-
-      editor.replaceBlocks(editor.document, []);
-    } catch (e) {
-      toast.error((e as Error)?.message ?? "Failed to post comment");
-    } finally {
-      setIsSubmittingComment(false);
-    }
-  };
-
-  if (!issueId) {
-    return (
-      <div className="w-full px-8 py-8">
-        <div className="max-w-5xl">
-          <div className="text-sm text-red-600">Missing issue id.</div>
-        </div>
-      </div>
-    );
-  }
+  const data = issue.data;
+  const title = data?.title ?? "Feedback post";
 
   return (
-    <div className="w-full px-8 py-8">
-      <div className="max-w-5xl">
-        {issueQuery.isPending ? (
-          <div className="text-sm text-muted-foreground">Loading…</div>
-        ) : issueQuery.isError ? (
-          <div className="text-sm text-red-600">
-            {(issueQuery.error as Error)?.message ?? "Failed to load issue"}
-          </div>
-        ) : !issue ? (
-          <div className="text-sm text-muted-foreground">Issue not found.</div>
-        ) : (
-          <div className="space-y-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-2xl font-extrabold tracking-tight text-balance">
-                    {issue.title}
-                  </h1>
-                  <Badge
-                    variant="secondary"
-                    className={cn(
-                      "border",
-                      issue.type === "feature_request"
-                        ? "bg-blue-50 text-blue-700 border-blue-200"
-                        : "bg-red-50 text-red-700 border-red-200",
-                    )}
-                  >
-                    {issue.type === "feature_request" ? "Feature" : "Bug"}
-                  </Badge>
-                  {issue.isResolved && (
-                    <Badge
-                      variant="outline"
-                      className="gap-1 text-green-700 border-green-200 bg-green-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
-                      Resolved
-                    </Badge>
-                  )}
+    <div className="flex flex-col gap-[22px] px-5 py-6">
+      <div className="flex items-start gap-3">
+        {data && (
+          <Vote
+            count={data.upvoteCount}
+            on={data.userUpvoted}
+            disabled={data.isResolved || vote.isPending || resolve.isPending}
+            onToggle={() => vote.mutate(data)}
+          />
+        )}
+        <h2 className="ts-md-bold min-w-0 flex-1 break-words pt-1 text-grey-900">{title}</h2>
+        <IconBtn label="Close" onClick={onClose} className="size-7 [&_svg]:size-5"><I.Close /></IconBtn>
+      </div>
+      {issue.isPending ? (
+        <div className="flex flex-col gap-4" aria-label="Loading feedback post" aria-busy="true">
+          <Shimmer className="h-8 w-2/3" /><Shimmer className="h-32" />
+        </div>
+      ) : issue.isError ? (
+        <PanelError message={issue.error.message} onRetry={() => { void issue.refetch(); }} />
+      ) : data && (
+        <>
+          <PanelSection title="Details">
+            <div className="grid gap-2">
+              <Detail icon={<I.Document3 />} label="Type"><IssueTypePill type={data.type} /></Detail>
+              <Detail icon={<I.CircleDotDashed />} label="Status">
+                {data.isResolved ? <ResolvedPill /> : <Pill tone="grey" icon={<I.CircleDash />}>Open</Pill>}
+              </Detail>
+              <Detail icon={<I.Person />} label="Posted by">
+                <div className="flex flex-wrap items-center gap-1.5 text-grey-800">
+                  <span className="break-all">{data.ownerEmail}</span>
+                  {data.isUserOwner && <Pill tone="green">You</Pill>}
                 </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  <span className="font-medium text-gray-800">
-                    {issue.ownerEmail}{" "}
-                    {issue.isUserOwner && (
-                      <span className="text-[10px] border px-1 py-0.5 rounded-md text-green-600 bg-green-50 border-green-200">
-                        You
-                      </span>
-                    )}
-                  </span>{" "}
-                  · Asked {dayjs(issue.createdAt).fromNow()} · Updated{" "}
-                  {dayjs(issue.updatedAt).fromNow()}
-                </div>
-              </div>
-
-              {canResolve && !issue.isResolved && (
-                <Button
-                  type="button"
-                  onClick={() => resolveMutation.mutate()}
-                  disabled={resolveMutation.isPending}
-                >
-                  Mark as resolved
-                </Button>
+              </Detail>
+              <Detail icon={<I.History />} label="Posted"><span className="text-grey-800">{ago(data.createdAt)}</span></Detail>
+              {data.createdAt !== data.updatedAt && (
+                <Detail icon={<I.History />} label="Updated"><span className="text-grey-800">{ago(data.updatedAt)}</span></Detail>
               )}
             </div>
-
-            <Card>
-              <CardHeader className="border-b" />
-              <CardContent>
-                <div className="flex gap-6">
-                  <VoteRail
-                    count={issue.upvoteCount}
-                    active={issue.userUpvoted}
-                    disabled={
-                      votesDisabled ||
-                      issueVoteMutation.isPending ||
-                      resolveMutation.isPending
-                    }
-                    onClick={() => issueVoteMutation.mutate()}
-                    label="Issue votes"
-                  />
-
-                  <div className="flex-1 min-w-0">
-                    {issue.summary && (
-                      <div className="text-sm mb-3 rounded-md p-2 bg-gray-50 ">
-                        <h3 className="text-sm font-medium mb-1 flex items-center gap-1">
-                          <Sparkles className="h-4 w-4 text-purple-500" />
-                          Summary
-                        </h3>
-                        <div className="text-sm text-muted-foreground">
-                          {issue.summary}
-                        </div>
-                      </div>
-                    )}
-
-                    {issue.jobApplication ? (
-                      <div className="rounded-md border border-border bg-muted/30 p-3 mb-3 space-y-2">
-                        <p className="text-xs font-bold uppercase  text-muted-foreground">
-                          Linked job application
-                        </p>
-                        <div>
-                          <p className="text-sm font-medium leading-snug">
-                            {issue.jobApplication.title}
-                          </p>
-                          <p className="text-sm text-muted-foreground flex items-center gap-2">
-                            <span>{issue.jobApplication.companyName}</span>
-                            {issue.jobApplication.status ? (
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-2 text-sm leading-5 px-2 rounded-full",
-                                  getJobStatusTextStyles(
-                                    issue.jobApplication.status,
-                                  ),
-                                )}
-                              >
-                                <span
-                                  className={cn(
-                                    "w-3 h-3 rounded-full",
-                                    getJobStatusIconStyles(
-                                      issue.jobApplication.status,
-                                    ),
-                                  )}
-                                />
-                                {toTitleCase(
-                                  String(issue.jobApplication.status),
-                                )}
-                              </span>
-                            ) : null}
-                          </p>
-                        </div>
-                        <div className="flex min-w-0 items-center gap-1">
-                          <a
-                            href={issue.jobApplication.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="min-w-0 w-fit truncate text-sm text-primary underline-offset-4 hover:underline"
-                          >
-                            {issue.jobApplication.url}
-                          </a>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 shrink-0"
-                            aria-label="Copy job application URL"
-                            onClick={async () => {
-                              const url = issue.jobApplication?.url;
-                              if (!url) return;
-                              try {
-                                await navigator.clipboard.writeText(url);
-                                toast.success("URL copied");
-                              } catch {
-                                toast.error("Failed to copy URL");
-                              }
-                            }}
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div className="prose prose-sm max-w-none">
-                      <pre className="whitespace-pre-wrap font-sans text-sm leading-6">
-                        {issue.contentText}
-                      </pre>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="justify-between">
-                <div className="text-xs text-muted-foreground flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4" />
-                  {totalComments} comments
-                </div>
-                {votesDisabled && (
-                  <div className="text-xs text-muted-foreground">
-                    Voting is disabled on resolved issues.
-                  </div>
-                )}
-              </CardFooter>
-            </Card>
-
-            <div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold tracking-wide">
-                  Comments
-                </h2>
+            {!data.isResolved && (user?.isAdmin || data.isUserOwner) && (
+              <div>
+                <Btn variant="outline" disabled={resolve.isPending} onClick={() => resolve.mutate()}>
+                  {resolve.isPending ? "Resolving…" : "Mark as resolved"}
+                </Btn>
               </div>
-              <Separator className="mt-3" />
-
-              <div className="mt-4 space-y-4">
-                {commentsQuery.isPending ? (
-                  <div className="text-sm text-muted-foreground">Loading…</div>
-                ) : commentsQuery.isError ? (
-                  <div className="text-sm text-red-600">
-                    {(commentsQuery.error as Error)?.message ??
-                      "Failed to load comments"}
-                  </div>
-                ) : comments.length === 0 ? (
-                  <div className="text-sm text-muted-foreground">
-                    No comments yet.
-                  </div>
-                ) : (
-                  <ul className="space-y-4">
-                    {comments.map((c) => (
-                      <li key={c.id}>
-                        <Card size="sm">
-                          <CardContent>
-                            <div className="flex gap-5">
-                              <VoteRail
-                                count={c.upvoteCount}
-                                active={c.userUpvoted}
-                                disabled={
-                                  votesDisabled || commentVoteMutation.isPending
-                                }
-                                onClick={() => commentVoteMutation.mutate(c)}
-                                label="Comment votes"
-                              />
-                              <div className="flex-1 min-w-0">
-                                <h5 className="text-xs font-bold mb-1 flex items-center gap-1">
-                                  {c.ownerEmail}{" "}
-                                  {c.isOwnerAdmin && (
-                                    <span className="text-[10px] border px-1 py-0.5 rounded-md text-purple-600 bg-purple-50 border-purple-200">
-                                      Admin
-                                    </span>
-                                  )}
-                                  {c.isUserOwner && (
-                                    <span className="text-[10px] border px-1 py-0.5 rounded-md text-green-600 bg-green-50 border-green-200">
-                                      You
-                                    </span>
-                                  )}
-                                </h5>
-                                <pre className="whitespace-pre-wrap font-sans text-sm leading-6">
-                                  {c.commentText}
-                                </pre>
-                                <div className="mt-2 text-xs text-muted-foreground">
-                                  Posted {dayjs(c.createdAt).fromNow()}
-                                </div>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {hasMoreComments && (
-                  <div className="pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => commentsQuery.fetchNextPage()}
-                      disabled={
-                        !commentsQuery.hasNextPage ||
-                        commentsQuery.isFetchingNextPage
-                      }
-                    >
-                      {commentsQuery.isFetchingNextPage
-                        ? "Fetching…"
-                        : "Fetch more"}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <Card>
-              <CardHeader className="border-b">
-                <div className="text-sm font-semibold">Add a comment</div>
-              </CardHeader>
-              <CardContent>
-                {issue.isResolved ? (
-                  <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-muted-foreground">
-                    Comments are disabled on resolved issues.
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-gray-200 overflow-hidden bg-gray-50">
-                    <BlockNoteView
-                      editor={editor}
-                      theme="light"
-                      className={cn(
-                        "min-h-[200px]",
-                        "[&_.bn-editor]:min-h-[200px] [&_.bn-editor]:px-3 [&_.bn-editor]:py-2",
-                      )}
-                    />
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter className="justify-end gap-2">
-                <Button
-                  type="button"
-                  onClick={onSubmitComment}
-                  disabled={isSubmittingComment || issue.isResolved}
-                >
-                  {isSubmittingComment ? "Posting…" : "Post comment"}
-                </Button>
-              </CardFooter>
-            </Card>
-          </div>
-        )}
-      </div>
+            )}
+          </PanelSection>
+          {data.summary && <PanelSection title="Summary"><p className="ts-sm break-words text-grey-600">{data.summary}</p></PanelSection>}
+          {data.jobApplication && <LinkedApplication job={data.jobApplication} />}
+          <p className="ts-sm whitespace-pre-wrap break-words rounded-[10px] bg-grey-25 p-3 text-grey-600">{data.contentText}</p>
+          <Rule />
+          <Comments issue={data} />
+        </>
+      )}
     </div>
   );
 }
 
-function VoteRail({
-  count,
-  active,
+function LinkedApplication({ job }: { job: IssueJobApplication }) {
+  const copyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(job.url);
+      toast.success("URL copied");
+    } catch {
+      toast.error("Failed to copy URL");
+    }
+  };
+  return (
+    <blockquote aria-label="Linked job application" className="flex min-w-0 flex-col gap-1.5 border-s-2 border-grey-200 py-1 ps-3">
+      <p className="ts-sm-bold break-words text-grey-900">{job.title}</p>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="ts-sm min-w-0 break-words text-grey-600">{job.companyName}</p>
+        {job.status && <StatusPill status={job.status} />}
+      </div>
+      {job.url && (
+        <div className="flex min-w-0 items-center gap-1.5">
+          <a href={job.url} target="_blank" rel="noreferrer" className="ts-xs min-w-0 truncate text-grey-600 underline-offset-4 hover:text-grey-900 hover:underline">{job.url}</a>
+          <IconBtn label="Copy job application URL" onClick={() => { void copyUrl(); }}><Copy /></IconBtn>
+        </div>
+      )}
+    </blockquote>
+  );
+}
+
+function Comments({ issue }: { issue: IssueDetail }) {
+  const queryClient = useQueryClient();
+  const id = issue.id;
+  const comments = useInfiniteQuery({
+    queryKey: queryKeys.issue.comments(id),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => fetchIssueComments({ id, page: pageParam, limit: COMMENTS_LIMIT }),
+    getNextPageParam: (lastPage) => lastPage.page * lastPage.limit < lastPage.total ? lastPage.page + 1 : undefined,
+  });
+  const commentVote = useMutation({
+    mutationFn: (comment: IssueComment) => {
+      const payload = { id, commentId: comment.id };
+      return comment.userUpvoted ? undoUpvoteIssueComment(payload) : upvoteIssueComment(payload);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.issue.comments(id) }),
+    onError: (error) => toast.error(error.message),
+  });
+  const rows = comments.data?.pages.flatMap((page) => page.data) ?? [];
+  const total = comments.data?.pages[0]?.total ?? 0;
+  return (
+    <>
+      <PanelSection title={total ? `Comments ${total}` : "Comments"}>
+        {comments.isPending ? <Shimmer className="h-16" /> : comments.isError ? (
+          <PanelError message={comments.error.message} onRetry={() => { void comments.refetch(); }} />
+        ) : rows.length ? (
+          <ul className="flex flex-col gap-4">
+            {rows.map((comment) => (
+              <Comment
+                key={comment.id}
+                comment={comment}
+                onVote={() => commentVote.mutate(comment)}
+                disabled={issue.isResolved || commentVote.isPending}
+              />
+            ))}
+          </ul>
+        ) : <p className="ts-sm text-grey-400">No comments yet.</p>}
+        {comments.hasNextPage && (
+          <div>
+            <Btn variant="outline" disabled={comments.isFetchingNextPage} onClick={() => { void comments.fetchNextPage(); }}>
+              {comments.isFetchingNextPage ? "Loading…" : "Load more comments"}
+            </Btn>
+          </div>
+        )}
+      </PanelSection>
+      {issue.isResolved ? (
+        <p className="ts-sm text-grey-500">Comments and voting are disabled on resolved issues.</p>
+      ) : <CommentComposer id={id} />}
+    </>
+  );
+}
+
+function Comment({
+  comment,
   disabled,
-  onClick,
-  label,
+  onVote,
 }: {
-  count: number;
-  active: boolean;
+  comment: IssueComment;
   disabled: boolean;
-  onClick: () => void;
-  label: string;
+  onVote: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1 shrink-0 w-10">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={onClick}
-        disabled={disabled}
-        aria-label={label}
-        className={cn(
-          "rounded-full",
-          active && "text-purple-600 bg-purple-50 border-purple-200",
-        )}
+    <li className="flex gap-3">
+      <span
+        aria-hidden="true"
+        className={cn("ts-xs grid size-6 shrink-0 place-items-center rounded-full", comment.isOwnerAdmin ? "bg-grey-900 text-white" : "bg-grey-50 text-grey-600")}
       >
-        <ArrowBigUp className="h-6 w-6" />
-      </Button>
-      <div className="text-sm font-semibold tabular-nums">{count}</div>
-    </div>
+        {comment.ownerEmail[0]?.toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="ts-xs flex flex-wrap items-center gap-1.5 text-grey-400">
+          <span className="break-all text-grey-700">{comment.ownerEmail}</span>
+          {comment.isOwnerAdmin && <Pill tone="purple" className="!h-5">Iris team</Pill>}
+          {comment.isUserOwner && <Pill tone="green" className="!h-5">You</Pill>}
+          <span>· {ago(comment.createdAt)}</span>
+        </div>
+        <p className="ts-sm mt-1 whitespace-pre-wrap break-words text-grey-800">{comment.commentText}</p>
+      </div>
+      <Vote count={comment.upvoteCount} on={comment.userUpvoted} label="comment" onToggle={onVote} disabled={disabled} />
+    </li>
   );
+}
+
+function CommentComposer({ id }: { id: string }) {
+  const queryClient = useQueryClient();
+  const editor = useFeedbackEditor("Comment", "Add a comment…");
+  const post = useMutation({
+    mutationFn: async () => {
+      const commentJson = JSON.stringify(editor.document);
+      const commentText = await editor.blocksToMarkdownLossy(editor.document);
+      if (!commentText.trim()) throw new Error("Comment cannot be empty");
+      await createIssueComment({ id, commentJson, commentText });
+    },
+    onSuccess: () => {
+      toast.success("Comment posted");
+      editor.replaceBlocks(editor.document, []);
+      return refreshIssue(queryClient, id);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  return (
+    <form className="flex flex-col gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      if (!post.isPending) post.mutate();
+    }}>
+      <FeedbackEditor editor={editor} editable={!post.isPending} className="[&_.bn-editor]:min-h-20" />
+      <div className="flex justify-end">
+        <Btn type="submit" variant="dark" disabled={post.isPending}>{post.isPending ? "Posting…" : "Comment"}</Btn>
+      </div>
+    </form>
+  );
+}
+
+function refreshIssue(queryClient: ReturnType<typeof useQueryClient>, id: string) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.issue.detail(id) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.issue.lists() }),
+  ]);
 }

@@ -1,320 +1,150 @@
-import {
-  fetchCoverLetters,
-  regenerateCoverLetter,
-  type CoverLetterListItem,
-  type FetchCoverLettersResponse,
-} from "@/services/coverletter";
-import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ExternalLink, Loader2, Plus, RefreshCcw, Search } from "lucide-react";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
-import type { ColumnDef } from "@tanstack/react-table";
-import { GenerativeGrid, type TableConfig } from "./GenerativeGrid";
-import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { queryKeys } from "@/querykeyfactory";
+import { Btn, CompanyAvatar, EmptyState, JobTitle, Page, SearchBox, TableHead } from "@/components/redesign/ui";
+import { Add } from "@/components/redesign/icons";
+import { ago } from "@/components/redesign/format";
+import { cn } from "@/lib/utils";
 import { useRealtimeEvents } from "@/context/RealTimeEventContext";
 import { toast } from "@/hooks/toast";
-import CoverLetterDialog from "./CoverLetterDialog";
+import { queryKeys } from "@/querykeyfactory";
+import { fetchCoverLetters, regenerateCoverLetter, type CoverLetterListItem, type CoverLetterStatus, type FetchCoverLettersResponse } from "@/services/coverletter";
+import { APPLICATIONS_PAGE_SIZE, ResultsError, ResultsFooter, ResultsLoading, ResultsToolbar } from "@/pages/applications/components";
+import { CoverLetterPanel, type FlushLetterRef } from "@/pages/applications/cover-letter-panel";
 import CreateCoverLetterDialog from "./CreateCoverLetterDialog";
 
-dayjs.extend(relativeTime);
+const COLS = "grid grid-cols-[minmax(240px,1fr)_180px_150px] items-center";
+const statusTone = {
+  ready: { label: "Ready", className: "text-grey-800" },
+  processing: { label: "Writing…", className: "text-purple-400" },
+  failed: { label: "Failed", className: "text-red-600" },
+};
 
-const LIMIT = 10;
-
-type CoverLetterStatus = CoverLetterListItem["status"];
-
-function getStatusTagConfig(status: CoverLetterStatus): {
-  textStyles: string;
-  iconStyles: string;
-} {
-  switch (status) {
-    case "ready":
-      return {
-        textStyles: "text-green-600",
-        iconStyles: "bg-green-600 opacity-50",
-      };
-    case "processing":
-      return {
-        textStyles: "text-amber-500 animate-pulse",
-        iconStyles: "bg-amber-500 animate-pulse opacity-50",
-      };
-    case "failed":
-      return {
-        textStyles: "text-red-500",
-        iconStyles: "bg-red-500 opacity-50",
-      };
-    default:
-      return {
-        textStyles: "text-muted-foreground",
-        iconStyles: "bg-muted-foreground animate-pulse",
-      };
-  }
-}
-
-function statusLabel(status: CoverLetterStatus): string {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-function buildColumns(
-  onRetry: (id: string) => void,
-  retryingId: string | null,
-): (ColumnDef<CoverLetterListItem, unknown> & {
-  shimmer?: () => React.ReactNode;
-  width?: string;
-})[] {
-  return [
-    {
-      accessorKey: "jobTitle",
-      header: "Job Title",
-      cell: ({ row }) => (
-        <div className="truncate text-black" title={row.original.jobTitle}>
-          {row.original.jobTitle}
-        </div>
-      ),
-      shimmer: () => <Skeleton className="h-4 w-64" />,
-      width: "300px",
-    },
-    {
-      accessorKey: "companyName",
-      header: "Company Name",
-      cell: ({ row }) => (
-        <div className="truncate text-black" title={row.original.companyName}>
-          {row.original.companyName}
-        </div>
-      ),
-      shimmer: () => <Skeleton className="h-4 w-64" />,
-      width: "200px",
-    },
-    {
-      accessorKey: "url",
-      header: "Link",
-      cell: ({ row }) => (
-        <a
-          href={row.original.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="text-sm font-medium text-blue-500 hover:text-blue-600 cursor-pointer inline-flex items-center gap-2 max-w-full"
-        >
-          <span className="truncate">External Link</span>
-          <ExternalLink className="w-4 h-4 flex-shrink-0" />
-        </a>
-      ),
-      shimmer: () => <Skeleton className="h-4 w-64" />,
-      width: "200px",
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const { iconStyles, textStyles } = getStatusTagConfig(
-          row.original.status,
-        );
-        const isRetrying = retryingId === row.original.id;
-        return (
-          <div className="flex items-center gap-2">
-            <span className={cn("w-3 h-3 rounded-full", iconStyles)} />
-            <p className={cn(textStyles)}>{statusLabel(row.original.status)}</p>
-            {row.original.status === "failed" && (
-              <button
-                className="ml-2 text-xs items-center flex no-wrap text-blue-500 hover:text-blue-600 cursor-pointer disabled:opacity-50"
-                disabled={isRetrying}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRetry(row.original.id);
-                }}
-              >
-                {isRetrying ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <RefreshCcw className="w-3 h-3" />
-                )}
-                <span className="ml-1">Retry</span>
-              </button>
-            )}
+function Letters({ letters, openId, retryingId, onOpen, onRetry }: {
+  letters: CoverLetterListItem[];
+  openId: string | null;
+  retryingId: string | null;
+  onOpen: (id: string) => void;
+  onRetry: (id: string) => void;
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[570px]">
+        <TableHead className={COLS}>
+          <span className="px-3">Company</span><span className="px-3 text-right">Status</span><span className="px-3 text-right">Created</span>
+        </TableHead>
+        {letters.map((letter) => (
+          <div key={letter.id} onClick={() => onOpen(letter.id)}
+            className={cn(COLS, "h-[72px] cursor-pointer border-b border-grey-50 px-2 hover:bg-grey-25", openId === letter.id && "bg-grey-25")}>
+            <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(letter.id); }} className="flex min-w-0 items-center gap-3 px-3 text-left">
+              <CompanyAvatar name={letter.companyName} /><JobTitle title={letter.jobTitle} company={letter.companyName} />
+            </button>
+            <div className="flex items-center justify-end gap-2 px-3">
+              <span className={cn("ts-sm", statusTone[letter.status].className)}>{statusTone[letter.status].label}</span>
+              {letter.status === "failed" && <Btn variant="outline" size="sm" disabled={retryingId !== null}
+                onClick={(event) => { event.stopPropagation(); onRetry(letter.id); }}>Retry</Btn>}
+            </div>
+            <span className="ts-sm px-3 text-right text-grey-400">{ago(letter.createdAt)}</span>
           </div>
-        );
-      },
-      shimmer: () => <Skeleton className="h-6 w-24" />,
-      width: "200px",
-    },
-    {
-      accessorKey: "createdAt",
-      header: "Created",
-      cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">
-          {dayjs(row.original.createdAt).fromNow()}
-        </span>
-      ),
-      shimmer: () => <Skeleton className="h-4 w-20" />,
-      width: "120px",
-    },
-  ];
+        ))}
+      </div>
+    </div>
+  );
 }
 
-export default function CoverLettersTab() {
+export default function CoverLettersTab({ tabs, applyButton, flushLetter }: {
+  tabs: ReactNode;
+  applyButton: ReactNode;
+  flushLetter: FlushLetterRef;
+}) {
   const [pageIndex, setPageIndex] = useState(0);
   const [searchInput, setSearchInput] = useState("");
-  const [activeSearch, setActiveSearch] = useState("");
+  const [search, setSearch] = useState("");
   const [viewId, setViewId] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
-
   const queryClient = useQueryClient();
   const { addEventListener } = useRealtimeEvents();
 
-  const queryKey = queryKeys.coverLetter.list({
-    page: pageIndex + 1,
-    limit: LIMIT,
-    search: activeSearch || undefined,
+  const { data, isFetching, isPending, isError, refetch } = useQuery({
+    queryKey: queryKeys.coverLetter.list({ page: pageIndex + 1, limit: APPLICATIONS_PAGE_SIZE, search: search || undefined }),
+    queryFn: () => fetchCoverLetters(pageIndex + 1, APPLICATIONS_PAGE_SIZE, search || undefined),
   });
-
-  const { data, isFetching } = useQuery({
-    queryKey,
-    queryFn: () =>
-      fetchCoverLetters(pageIndex + 1, LIMIT, activeSearch || undefined),
-  });
-
   const coverLetters = data?.data ?? [];
   const total = data?.total ?? 0;
 
-  // Patch a cover letter's status across every cached list page.
-  function patchStatus(id: string, status: CoverLetterStatus) {
-    queryClient.setQueriesData<FetchCoverLettersResponse>(
-      { queryKey: queryKeys.coverLetter.lists() },
-      (old) =>
-        old
-          ? {
-              ...old,
-              data: old.data.map((cl) =>
-                cl.id === id ? { ...cl, status } : cl,
-              ),
-            }
-          : old,
-    );
-  }
-
-  // Listen for background generation results and update rows in place.
   useEffect(() => {
-    const onReady = addEventListener(
-      "COVER_LETTER_READY",
-      (d: { coverLetterId: string }) => {
-        patchStatus(d.coverLetterId, "ready");
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.coverLetter.detail(d.coverLetterId),
-        });
-        toast.success("Cover letter ready");
-      },
-    );
-    const onFailed = addEventListener(
-      "COVER_LETTER_FAILED",
-      (d: { coverLetterId: string }) => {
-        patchStatus(d.coverLetterId, "failed");
-        toast.error("Cover letter generation failed");
-      },
-    );
-    return () => {
-      onReady();
-      onFailed();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPageIndex(0);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    function finish(id: string, status: CoverLetterStatus) {
+      queryClient.setQueriesData<FetchCoverLettersResponse>({ queryKey: queryKeys.coverLetter.lists() }, (old) => old && ({
+        ...old,
+        data: old.data.map((letter) => letter.id === id ? { ...letter, status } : letter),
+      }));
+      void queryClient.invalidateQueries({ queryKey: queryKeys.coverLetter.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.coverLetter.lists() });
+    }
+
+    const onReady = addEventListener("COVER_LETTER_READY", ({ coverLetterId }) => {
+      finish(coverLetterId, "ready");
+      toast.success("Cover letter ready");
+    });
+    const onFailed = addEventListener("COVER_LETTER_FAILED", ({ coverLetterId }) => {
+      finish(coverLetterId, "failed");
+      toast.error("Cover letter generation failed");
+    });
+    return () => { onReady(); onFailed(); };
   }, [addEventListener, queryClient]);
 
-  async function handleRetry(id: string) {
+  async function selectLetter(id: string | null) {
+    if (id === viewId) return;
+    if (flushLetter.current && !await flushLetter.current()) return;
+    setViewId(id);
+  }
+
+  async function retryLetter(id: string) {
+    if (retryingId || (flushLetter.current && !await flushLetter.current())) return;
     setRetryingId(id);
-    patchStatus(id, "processing");
     try {
       await regenerateCoverLetter({ id });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.coverLetter.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.coverLetter.lists() });
       toast.success("Regeneration started");
-    } catch (err) {
-      patchStatus(id, "failed");
-      toast.error(
-        err instanceof Error ? err.message : "Failed to retry cover letter",
-      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to retry cover letter");
     } finally {
       setRetryingId(null);
     }
   }
 
-  function handleSearch() {
-    setActiveSearch(searchInput);
-    setPageIndex(0);
-  }
-
-  const tableConfig: TableConfig<CoverLetterListItem> = {
-    columns: buildColumns(handleRetry, retryingId),
-    data: coverLetters,
-    pagination: {
-      pageIndex,
-      pageSize: LIMIT,
-      total,
-      onPageChange: setPageIndex,
-    },
-    loading: isFetching,
-    // Only ready cover letters can be opened; processing/failed do nothing.
-    onRowClick: (row) => {
-      if (row.status === "ready") setViewId(row.id);
-    },
-  };
-
+  const newButton = <Btn variant="outline" size="md" onClick={() => setIsCreateOpen(true)}><Add />New cover letter</Btn>;
   return (
-    <div className="w-full pb-8 space-y-3">
-      <div className="w-full mt-2 flex items-center gap-4">
-        <Input
-          placeholder="Search by job title or company..."
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              handleSearch();
-            }
-          }}
-          className="w-full"
-        />
-        <Button
-          size="sm"
-          className="px-4 h-8"
-          disabled={isFetching}
-          onClick={handleSearch}
-        >
-          {isFetching ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span className="ml-1">Searching...</span>
-            </>
-          ) : (
-            <>
-              <Search className="w-4 h-4 mr-2" /> Search
-            </>
-          )}
-        </Button>
-        <Button
-          size="sm"
-          className="px-4 h-8 whitespace-nowrap"
-          onClick={() => setIsCreateOpen(true)}
-        >
-          <Plus className="w-4 h-4 mr-1" /> New Cover Letter
-        </Button>
+    <div className="flex min-h-full">
+      <div className="min-w-0 flex-1">
+        <Page title="Applications" action={applyButton}>
+          <div className="flex flex-col gap-3">
+            <ResultsToolbar tabs={tabs}>
+              <SearchBox always value={searchInput} onChange={setSearchInput} placeholder="Search for companies…" />
+              {newButton}
+            </ResultsToolbar>
+            {isPending ? <ResultsLoading />
+              : isError ? <ResultsError title="Couldn’t load cover letters" onRetry={() => void refetch()} />
+              : coverLetters.length ? <Letters letters={coverLetters} openId={viewId} retryingId={retryingId}
+                onOpen={(id) => void selectLetter(id)} onRetry={(id) => void retryLetter(id)} />
+              : <EmptyState art={search ? "pending" : "deliver"} title={search ? "No letters match that search" : "No cover letters yet"}
+                body={search ? "Try a company name or a role." : "Create a cover letter to edit and reuse it here."}
+                action={search ? <Btn variant="outline" onClick={() => { setSearch(""); setSearchInput(""); }}>Clear search</Btn> : newButton} />}
+            <ResultsFooter page={pageIndex} size={APPLICATIONS_PAGE_SIZE} shown={coverLetters.length} total={total} fetching={isFetching} onPageChange={setPageIndex} />
+          </div>
+        </Page>
       </div>
-      <GenerativeGrid config={tableConfig} />
-      <CoverLetterDialog
-        open={!!viewId}
-        onOpenChange={(o) => {
-          if (!o) setViewId(null);
-        }}
-        coverLetterId={viewId}
-      />
-      <CreateCoverLetterDialog
-        open={isCreateOpen}
-        onOpenChange={setIsCreateOpen}
-        // Generation runs in the background; the new row shows as processing and
-        // opens once its COVER_LETTER_READY event flips it to ready.
-        onCreated={() => setPageIndex(0)}
-      />
+      {viewId && <CoverLetterPanel key={viewId} id={viewId} flushLetter={flushLetter} onClose={() => void selectLetter(null)} />}
+      <CreateCoverLetterDialog open={isCreateOpen} onOpenChange={setIsCreateOpen} onCreated={() => setPageIndex(0)} />
     </div>
   );
 }

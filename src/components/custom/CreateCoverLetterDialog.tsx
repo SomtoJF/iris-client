@@ -8,11 +8,10 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Btn } from "@/components/redesign/ui";
 import { Field, FieldDescription, FieldGroup } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Input, Textarea } from "@/components/redesign/form";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -126,7 +125,7 @@ export default function CreateCoverLetterDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="sm:max-w-xl max-h-[85vh] overflow-y-auto"
+        className="iris-redesign max-h-[85vh] overflow-y-auto rounded-[16px] border-grey-100 bg-white sm:max-w-xl"
         onInteractOutside={(e) => {
           if (isCreating) e.preventDefault();
         }}
@@ -135,14 +134,14 @@ export default function CreateCoverLetterDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>New Cover Letter</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="ts-lg text-[20px] leading-7 font-medium text-grey-900">New cover letter</DialogTitle>
+          <DialogDescription className="ts-sm text-grey-500">
             Tell us about the role and pick the resume to use.
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field>
-            <Label htmlFor="cl-company">
+            <Label htmlFor="cl-company" className="ts-sm-bold leading-5 font-semibold text-grey-900">
               Company Name <RequiredMark />
             </Label>
             <Input
@@ -155,7 +154,7 @@ export default function CreateCoverLetterDialog({
             />
           </Field>
           <Field>
-            <Label htmlFor="cl-title">
+            <Label htmlFor="cl-title" className="ts-sm-bold leading-5 font-semibold text-grey-900">
               Job Title <RequiredMark />
             </Label>
             <Input
@@ -168,7 +167,7 @@ export default function CreateCoverLetterDialog({
             />
           </Field>
           <Field>
-            <Label htmlFor="cl-url">
+            <Label htmlFor="cl-url" className="ts-sm-bold leading-5 font-semibold text-grey-900">
               Job URL <RequiredMark />
             </Label>
             <Input
@@ -182,7 +181,7 @@ export default function CreateCoverLetterDialog({
             />
           </Field>
           <Field>
-            <Label htmlFor="cl-description">
+            <Label htmlFor="cl-description" className="ts-sm-bold leading-5 font-semibold text-grey-900">
               Job Description <RequiredMark />
             </Label>
             <Textarea
@@ -195,7 +194,7 @@ export default function CreateCoverLetterDialog({
               required
             />
             {isCreating && (
-              <FieldDescription className="text-xs text-amber-700">
+              <FieldDescription className="ts-xs text-orange-600">
                 Starting generation — this runs in the background and can take a
                 minute or two. You'll be notified when it's ready.
               </FieldDescription>
@@ -204,7 +203,7 @@ export default function CreateCoverLetterDialog({
           <Field>
             <button
               type="button"
-              className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-gray-900 cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1 ts-sm-bold text-grey-900 hover:text-grey-700 cursor-pointer disabled:opacity-50"
               onClick={() => setResumesOpen((v) => !v)}
               disabled={isCreating}
             >
@@ -215,7 +214,7 @@ export default function CreateCoverLetterDialog({
               )}
               Resume <RequiredMark />
               {selectedResume && (
-                <span className="text-gray-500 font-normal ml-1 truncate">
+                <span className="ts-sm text-grey-500 ml-1 truncate">
                   — {selectedResume.displayName || selectedResume.fileName}
                 </span>
               )}
@@ -224,7 +223,7 @@ export default function CreateCoverLetterDialog({
             {resumesOpen && (
               <div className="max-h-60 overflow-y-auto p-3">
                 {resumes.length === 0 ? (
-                  <p className="text-sm text-gray-500 text-center py-4">
+                  <p className="ts-sm text-grey-500 text-center py-4">
                     No resumes uploaded yet
                   </p>
                 ) : (
@@ -243,7 +242,7 @@ export default function CreateCoverLetterDialog({
                           className={`flex w-full items-center gap-3 p-3 border rounded-lg cursor-pointer transition-colors ${
                             isSelected
                               ? "ring-2 ring-purple-500 bg-purple-50"
-                              : "bg-gray-50 hover:bg-gray-100"
+                              : "bg-grey-25 hover:bg-grey-50"
                           }`}
                         >
                           <RadioGroupItem
@@ -252,16 +251,16 @@ export default function CreateCoverLetterDialog({
                           />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
-                              <p className="text-sm font-medium truncate">
+                              <p className="ts-sm truncate text-grey-900">
                                 {resume.displayName || resume.fileName}
                               </p>
                               {resume.isActive && (
-                                <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded shrink-0">
+                                <span className="ts-xs bg-purple-50 text-purple-600 px-2 py-0.5 rounded shrink-0">
                                   Active
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-gray-500">
+                            <p className="ts-xs text-grey-500">
                               {formatFileSize(resume.fileSize)}
                             </p>
                           </div>
@@ -277,13 +276,13 @@ export default function CreateCoverLetterDialog({
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" variant="outline" disabled={isCreating}>
+            <Btn type="button" variant="outline" disabled={isCreating}>
               Cancel
-            </Button>
+            </Btn>
           </DialogClose>
-          <Button
+          <Btn
             type="submit"
-            className="hover:opacity-80 cursor-pointer"
+            variant="dark"
             disabled={!canSubmit || isCreating}
             onClick={handleSubmit}
           >
@@ -295,7 +294,7 @@ export default function CreateCoverLetterDialog({
             ) : (
               "Generate"
             )}
-          </Button>
+          </Btn>
         </DialogFooter>
       </DialogContent>
     </Dialog>

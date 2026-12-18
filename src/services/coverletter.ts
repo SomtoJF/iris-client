@@ -92,3 +92,12 @@ export async function regenerateCoverLetter(
     fallbackError: "Failed to regenerate cover letter",
   });
 }
+
+export async function updateCoverLetter(id: string, coverLetter: string): Promise<void> {
+  await apiFetch(`/coverletter/${id}`, {
+    method: "PUT",
+    body: JSON.stringify({ coverLetter }),
+    headers: { "Content-Type": "application/json" },
+    fallbackError: "Failed to save cover letter",
+  });
+}

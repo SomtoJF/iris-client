@@ -52,6 +52,10 @@ interface CountryDropdownProps {
   disabled?: boolean;
   placeholder?: string;
   slim?: boolean;
+  className?: string;
+  popoverClassName?: string;
+  icon?: React.ReactNode;
+  "aria-label"?: string;
 }
 
 const CountryDropdownComponent = (
@@ -62,6 +66,9 @@ const CountryDropdownComponent = (
     disabled = false,
     placeholder = "Select a country",
     slim = false,
+    className,
+    popoverClassName,
+    icon,
     ...props
   }: CountryDropdownProps,
   ref: React.ForwardedRef<HTMLButtonElement>,
@@ -101,6 +108,7 @@ const CountryDropdownComponent = (
   const triggerClasses = cn(
     "flex h-8 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
     slim === true && "w-20",
+    className,
   );
 
   return (
@@ -113,12 +121,12 @@ const CountryDropdownComponent = (
       >
         {selectedCountry ? (
           <div className="flex items-center flex-grow w-0 gap-2 overflow-hidden">
-            <div className="inline-flex items-center justify-center w-5 h-5 shrink-0 overflow-hidden rounded-full">
+            {icon ?? <div className="inline-flex items-center justify-center w-5 h-5 shrink-0 overflow-hidden rounded-full">
               <CircleFlag
                 countryCode={selectedCountry.alpha2.toLowerCase()}
                 height={20}
               />
-            </div>
+            </div>}
             {slim === false && (
               <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                 {selectedCountry.name}
@@ -133,7 +141,7 @@ const CountryDropdownComponent = (
       <PopoverContent
         collisionPadding={10}
         side="bottom"
-        className="min-w-[--radix-popper-anchor-width] p-0"
+        className={cn("min-w-[--radix-popper-anchor-width] p-0", popoverClassName)}
       >
         <Command className="w-full max-h-[200px] sm:max-h-[270px]">
           <CommandList>

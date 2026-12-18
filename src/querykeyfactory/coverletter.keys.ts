@@ -10,6 +10,7 @@ const coverLetterKeys = {
     ] as const,
   details: () => [...coverLetterKeys.all, "detail"] as const,
   detail: (id: string) => [...coverLetterKeys.details(), id] as const,
+  draft: (id: string) => [...coverLetterKeys.all, "draft", id] as const,
 };
 
 export default coverLetterKeys;
