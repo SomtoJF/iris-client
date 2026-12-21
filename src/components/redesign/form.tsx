@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type ComponentProps, type TextareaHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type ComponentProps, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,50 @@ export function Input({ className, icon, ...p }: InputHTMLAttributes<HTMLInputEl
 }
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={cn(FIELD, "min-h-24 resize-y px-3 py-2", className)} />;
+}
+
+export function NativeSelect({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={cn("relative block", className)}>
+      <select {...props} className={cn(FIELD, "h-[38px] cursor-pointer appearance-none pl-3 pr-9")}>{children}</select>
+      <I.Down className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-grey-500" />
+    </span>
+  );
+}
+
+export function TagInput({ id, value, onChange, placeholder, label }: {
+  id?: string; value: string[]; onChange: (value: string[]) => void; placeholder?: string; label: string;
+}) {
+  const [text, setText] = useState("");
+
+  function add() {
+    const tag = text.trim().replace(/,$/, "").trim();
+    if (tag && !value.includes(tag)) onChange([...value, tag]);
+    setText("");
+  }
+
+  return (
+    <div className={cn(FIELD, "flex min-h-[38px] flex-wrap items-center gap-1.5 px-1.5 py-1.5 focus-within:border-purple-300 focus-within:ring-[3px] focus-within:ring-purple-50")}>
+      {value.map((tag) => (
+        <span key={tag} className="ts-sm inline-flex min-h-6 max-w-full items-center gap-1 rounded-[6px] bg-grey-50 pl-2 pr-1 text-grey-900">
+          <span className="wrap-anywhere">{tag}</span>
+          <button type="button" aria-label={`Remove ${tag}`} onClick={() => onChange(value.filter((item) => item !== tag))}
+            className="grid size-4 shrink-0 place-items-center rounded-[4px] text-grey-400 hover:bg-grey-100 hover:text-grey-900"><I.Close className="size-3" /></button>
+        </span>
+      ))}
+      <input id={id} aria-label={label} value={text} placeholder={value.length ? "" : placeholder} onChange={(event) => setText(event.target.value)} onBlur={add}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter" || event.key === ",") {
+            event.preventDefault();
+            add();
+          } else if (event.key === "Backspace" && !text && value.length) {
+            onChange(value.slice(0, -1));
+          }
+        }}
+        className="h-6 min-w-[120px] flex-1 bg-transparent px-1.5 outline-none placeholder:text-grey-400" />
+    </div>
+  );
 }
 
 type FormSelectProps = Pick<ComponentProps<typeof SelectTrigger>, "id" | "aria-label" | "aria-invalid"> & {
@@ -70,6 +114,19 @@ export function Switch({ checked, onChange, label, disabled, describedBy }: { ch
   );
 }
 
+export function Range({ id, value, onChange, min, max, label, format }: {
+  id?: string; value: number; onChange: (value: number) => void; min: number; max: number; label: string; format: (value: number) => string;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <input id={id} type="range" aria-label={label} min={min} max={max} value={value}
+        onChange={(event) => onChange(event.target.valueAsNumber)}
+        className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--color-purple-400)]" />
+      <span className="ts-sm w-24 shrink-0 text-right tabular-nums text-grey-900">{format(value)}</span>
+    </div>
+  );
+}
+
 /** A settings block: bold title, one line of why, then rows. */
 export function Section({ title, lead, children, className }: { title: string; lead?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -92,6 +149,24 @@ export function Row({ label, hint, children, htmlFor }: { label: string; hint?: 
       </div>
       <div className="min-w-0">{children}</div>
     </div>
+  );
+}
+
+export function SaveBar({ show, onSave, onDiscard }: { show: boolean; onSave: () => void; onDiscard: () => void }) {
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div role="region" aria-label="Unsaved changes"
+          initial={{ y: 24, opacity: 0, x: "-50%" }} animate={{ y: 0, opacity: 1, x: "-50%" }}
+          exit={{ y: 16, opacity: 0, x: "-50%", transition: { duration: 0.14 } }}
+          transition={{ type: "spring", stiffness: 460, damping: 36 }}
+          className="ts-sm fixed bottom-6 left-[calc(50%+var(--iris-sidebar-offset,0px))] z-40 flex items-center gap-1.5 rounded-[14px] bg-grey-900 p-1.5 pl-4 text-white shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
+          <span className="mr-2 whitespace-nowrap">Unsaved changes</span>
+          <button type="button" onClick={onDiscard} className="h-8 rounded-[10px] px-3 text-white/70 hover:bg-white/10 hover:text-white">Discard</button>
+          <button type="button" onClick={onSave} className="h-8 rounded-[10px] bg-white px-3 text-grey-900 hover:bg-white/90">Save</button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

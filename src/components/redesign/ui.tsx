@@ -1,7 +1,8 @@
 import { MailArt, type ArtName } from "./art";
 import { motion } from "motion/react";
 import { Tabs as RadixTabs } from "radix-ui";
-import { forwardRef, useId, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useId, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { Link } from "react-router";
 import { logoSrc, logoSrcForDomain } from "./logo";
 import { cn } from "@/lib/utils";
 import { hostOf } from "./format";
@@ -41,17 +42,27 @@ const VARIANT: Record<Variant, string> = {
   ghost: "text-grey-500 hover:bg-grey-50 hover:text-grey-900 [&_svg]:text-grey-400",
 };
 const SIZE = { sm: "h-8 px-2.5 gap-1.5", md: "h-[38px] px-3 gap-1.5" };
+type ButtonLook = { variant?: Variant; size?: keyof typeof SIZE; className?: string };
+
+function buttonClassName({ variant = "quiet", size = "sm", className }: ButtonLook) {
+  return cn("ts-sm inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
+    VARIANT[variant], SIZE[size], className);
+}
+
 export const Btn = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: keyof typeof SIZE }>(
-  function Btn({ variant = "quiet", size = "sm", className, children, ...rest }, ref) {
+  function Btn({ variant, size, className, children, ...rest }, ref) {
     return (
       <button ref={ref} type="button" {...rest}
-        className={cn("ts-sm inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] transition-[background-color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0",
-          VARIANT[variant], SIZE[size], className)}>
+        className={buttonClassName({ variant, size, className })}>
         {children}
       </button>
     );
   },
 );
+
+export function BtnLink({ variant, size, className, ...props }: ComponentProps<typeof Link> & ButtonLook) {
+  return <Link {...props} className={buttonClassName({ variant, size, className })} />;
+}
 /** 38px square toolbar button with a 20px icon (the search button beside the tabs). */
 export function ToolButton({ label, active, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; active?: boolean }) {
   return (
@@ -90,6 +101,16 @@ export function Page({ title, action, children, className }: { title: string; ac
         {action}
       </div>
       {children}
+    </div>
+  );
+}
+
+export function AutopilotStrip({ icon, children, action }: { icon: ReactNode; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center gap-3 rounded-[18px] bg-purple-50 py-2 pl-4 pr-2">
+      <span className="shrink-0 text-purple-300 [&_svg]:size-[18px]">{icon}</span>
+      <div className="ts-sm min-w-0 flex-1 text-purple-400">{children}</div>
+      {action}
     </div>
   );
 }

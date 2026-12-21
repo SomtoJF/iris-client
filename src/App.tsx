@@ -32,6 +32,8 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import DashboardLayout from "./layout/DashboardLayout";
 import NotFound from "./pages/not-found/page";
 import AnalyticsPage from "./pages/analytics/page";
+import AutopilotPage from "./pages/autopilot/page";
+import MatchesPage from "./pages/matches/page";
 import { useFetchCurrentUser } from "./hooks/user";
 import { trackFernoPage } from "./lib/ferno";
 
@@ -94,6 +96,8 @@ function App() {
               <Route element={<ProtectedLayout />}>
                 <Route element={<DashboardLayout />}>
                   <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/matches" element={<MatchesPage />} />
+                  <Route path="/autopilot" element={<AutopilotPage />} />
                   <Route path="/job-search" element={<JobSearchPage />} />
                   <Route path="/applications" element={<ApplicationsPage />} />
                   <Route path="/analytics" element={<AnalyticsPage />} />

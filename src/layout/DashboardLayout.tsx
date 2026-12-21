@@ -20,10 +20,12 @@ const CHROME_EXTENSION_URL = "https://chromewebstore.google.com/detail/iris/gkaf
 const RAIL_KEY = "iris-v2-rail";
 const WORKSPACE = [
   { to: "/dashboard", label: "Overview", icon: I.Process, active: I.ProcessActive },
+  { to: "/matches", label: "Matches", icon: I.Matches, active: I.MatchesActive },
   { to: "/applications", label: "Applications", icon: I.Suitcase, active: I.SuitcaseActive },
   { to: "/analytics", label: "Analytics", icon: I.ChartDecrease, active: I.ChartDecreaseActive },
 ];
 const TOOLS = [
+  { to: "/autopilot", label: "Autopilot", icon: I.Autopilot, active: I.AutopilotActive },
   { to: "/job-search", label: "Find jobs", icon: I.FindJobs, active: I.FindJobsActive },
 ];
 const ACCOUNT = [
@@ -247,7 +249,10 @@ export default function DashboardLayout() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="iris-redesign flex h-svh overflow-hidden bg-white">
+      <div className={cn(
+        "iris-redesign flex h-svh overflow-hidden bg-white",
+        collapsed ? "lg:[--iris-sidebar-offset:29.5px]" : "lg:[--iris-sidebar-offset:130px]",
+      )}>
         <DesktopSidebar collapsed={collapsed} onToggle={toggleSidebar} />
         <main ref={scrollArea} className="relative min-w-0 flex-1 overflow-y-auto">
           <MobileHeader drawer={drawer} setDrawer={setDrawer} />
