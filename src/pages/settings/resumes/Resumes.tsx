@@ -1,5 +1,10 @@
 import { useRef, useState } from "react";
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input, Section, Switch } from "@/components/redesign/form";
 import { ago } from "@/components/redesign/format";
@@ -54,7 +59,9 @@ function AutoSelectSetting() {
       if (client.getQueryData<User>(queryKey)?.id !== request.userID) return;
       await client.cancelQueries({ queryKey });
       client.setQueryData<User>(queryKey, (current) =>
-        current && current.id === request.userID ? { ...current, ...settings } : current,
+        current && current.id === request.userID
+          ? { ...current, ...settings }
+          : current,
       );
     },
     onError: (error) => toast.error(error.message),
