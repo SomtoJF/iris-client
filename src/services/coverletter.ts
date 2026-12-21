@@ -25,6 +25,7 @@ export interface FetchCoverLettersResponse {
 export interface CoverLetterDetail
   extends Omit<CoverLetterListItem, "coverLetterPreview"> {
   coverLetter: string;
+  resumeName?: string;
 }
 
 export interface CreateCoverLetterInput {
@@ -33,6 +34,7 @@ export interface CreateCoverLetterInput {
   jobDescription: string;
   url: string;
   resumeId?: string;
+  resumeAutoSelect?: boolean;
 }
 
 // Generation runs in the background; the response only confirms it started.

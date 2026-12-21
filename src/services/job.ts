@@ -155,12 +155,17 @@ export interface ApplicationCompany {
   description: string;
 }
 
-export async function fetchApplicationCompany(id: string, signal?: AbortSignal): Promise<ApplicationCompany | null> {
+export interface JobApplicationDetails {
+  company: ApplicationCompany | null;
+  resume?: Pick<JobApplicationDataResume, "id" | "displayName" | "fileName">;
+}
+
+export async function fetchApplicationDetails(id: string, signal?: AbortSignal): Promise<JobApplicationDetails> {
   const response = await apiFetch(`/jobs/${id}/comprehensive`, {
     signal,
     fallbackError: "Failed to fetch job details",
   });
-  return response.data.company ?? null;
+  return { company: response.data.company ?? null, resume: response.data.resume };
 }
 
 export interface JobApplicationQuestion {

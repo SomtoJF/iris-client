@@ -174,6 +174,9 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
       haltReason: undefined,
       cancellationReason: undefined,
     } : job);
+    for (const id of ids) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.jobApplication.detail(id) });
+    }
   }
 
   function removeApplicationsFromCache(ids: string[]) {

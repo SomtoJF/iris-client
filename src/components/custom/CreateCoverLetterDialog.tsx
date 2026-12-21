@@ -22,6 +22,9 @@ import { fetchResumes } from "@/services/resume";
 import { toast } from "@/hooks/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/querykeyfactory";
+import { useFetchCurrentUser } from "@/hooks/user";
+import { cn } from "@/lib/utils";
+import { AutoSelectResumeOption, ResumeOption } from "./ResumeOption";
 
 interface CreateCoverLetterDialogProps {
   open: boolean;
@@ -33,11 +36,8 @@ function RequiredMark() {
   return <span className="text-red-500">*</span>;
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-}
+const AUTO_SELECT_RESUME = "auto";
+const resumeRow = "flex min-w-0 cursor-pointer items-center gap-3 rounded-[10px] border px-3 py-2 has-[[data-state=checked]]:border-purple-300";
 
 export default function CreateCoverLetterDialog({
   open,
@@ -48,10 +48,10 @@ export default function CreateCoverLetterDialog({
   const [jobTitle, setJobTitle] = useState("");
   const [url, setUrl] = useState("");
   const [jobDescription, setJobDescription] = useState("");
-  // null = no explicit user pick yet; falls back to the active/first resume below.
   const [pickedResumeId, setPickedResumeId] = useState<string | null>(null);
   const [resumesOpen, setResumesOpen] = useState(false);
   const queryClient = useQueryClient();
+  const { user } = useFetchCurrentUser();
 
   const { data: resumes = [] } = useQuery({
     queryKey: queryKeys.resume.all,
@@ -59,12 +59,10 @@ export default function CreateCoverLetterDialog({
     enabled: open,
   });
 
-  // Effective selection: the user's explicit pick, else the active resume, else the first.
-  const selectedResumeId =
-    pickedResumeId ??
-    resumes.find((r) => r.isActive)?.id ??
-    resumes[0]?.id ??
-    null;
+  const defaultResumeId = resumes.find((resume) => resume.isActive)?.id ?? resumes[0]?.id;
+  const selectedResumeId = pickedResumeId ?? (user?.resumeAutoSelect && defaultResumeId ? AUTO_SELECT_RESUME : defaultResumeId);
+  const autoSelect = selectedResumeId === AUTO_SELECT_RESUME;
+  const selectedResume = resumes.find((resume) => resume.id === selectedResumeId);
 
   const createMutation = useMutation({
     mutationFn: createCoverLetter,
@@ -93,9 +91,7 @@ export default function CreateCoverLetterDialog({
     jobTitle.trim() &&
     url.trim() &&
     jobDescription.trim() &&
-    !!selectedResumeId;
-
-  const selectedResume = resumes.find((r) => r.id === selectedResumeId);
+    (autoSelect ? resumes.length > 0 : !!selectedResume);
 
   function resetForm() {
     setCompanyName("");
@@ -112,13 +108,13 @@ export default function CreateCoverLetterDialog({
   }
 
   function handleSubmit() {
-    if (!canSubmit || isCreating || !selectedResumeId) return;
+    if (!canSubmit || isCreating) return;
     createMutation.mutate({
       companyName: companyName.trim(),
       jobTitle: jobTitle.trim(),
       url: url.trim(),
       jobDescription: jobDescription.trim(),
-      resumeId: selectedResumeId,
+      ...(autoSelect ? { resumeAutoSelect: true } : { resumeId: selectedResume?.id }),
     });
   }
 
@@ -203,9 +199,10 @@ export default function CreateCoverLetterDialog({
           <Field>
             <button
               type="button"
-              className="flex items-center gap-1 ts-sm-bold text-grey-900 hover:text-grey-700 cursor-pointer disabled:opacity-50"
+              className="flex min-w-0 items-center gap-1 ts-sm-bold text-grey-900 hover:text-grey-700 cursor-pointer disabled:opacity-50 [&_svg]:shrink-0"
               onClick={() => setResumesOpen((v) => !v)}
               disabled={isCreating}
+              aria-expanded={resumesOpen}
             >
               {resumesOpen ? (
                 <ChevronDown className="w-4 h-4" />
@@ -213,9 +210,9 @@ export default function CreateCoverLetterDialog({
                 <ChevronRight className="w-4 h-4" />
               )}
               Resume <RequiredMark />
-              {selectedResume && (
-                <span className="ts-sm text-grey-500 ml-1 truncate">
-                  — {selectedResume.displayName || selectedResume.fileName}
+              {(autoSelect || selectedResume) && (
+                <span className="ts-sm text-grey-500 ml-1 min-w-0 truncate">
+                  — {autoSelect ? "Automatically select a resume" : selectedResume?.displayName || selectedResume?.fileName}
                 </span>
               )}
             </button>
@@ -228,45 +225,22 @@ export default function CreateCoverLetterDialog({
                   </p>
                 ) : (
                   <RadioGroup
-                    value={selectedResumeId ?? undefined}
+                    value={selectedResumeId}
                     onValueChange={setPickedResumeId}
                     disabled={isCreating}
-                    className="gap-2"
+                    className="grid-cols-1 gap-2"
+                    aria-label="Resume"
                   >
-                    {resumes.map((resume) => {
-                      const isSelected = resume.id === selectedResumeId;
-                      return (
-                        <Label
-                          key={resume.id}
-                          htmlFor={`resume-${resume.id}`}
-                          className={`flex w-full items-center gap-3 p-3 border rounded-lg cursor-pointer transition-colors ${
-                            isSelected
-                              ? "ring-2 ring-purple-500 bg-purple-50"
-                              : "bg-grey-25 hover:bg-grey-50"
-                          }`}
-                        >
-                          <RadioGroupItem
-                            id={`resume-${resume.id}`}
-                            value={resume.id}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="ts-sm truncate text-grey-900">
-                                {resume.displayName || resume.fileName}
-                              </p>
-                              {resume.isActive && (
-                                <span className="ts-xs bg-purple-50 text-purple-600 px-2 py-0.5 rounded shrink-0">
-                                  Active
-                                </span>
-                              )}
-                            </div>
-                            <p className="ts-xs text-grey-500">
-                              {formatFileSize(resume.fileSize)}
-                            </p>
-                          </div>
-                        </Label>
-                      );
-                    })}
+                    <label className={cn(resumeRow, "justify-between border-purple-100 bg-purple-50 hover:bg-purple-100")}>
+                      <AutoSelectResumeOption />
+                      <RadioGroupItem value={AUTO_SELECT_RESUME} />
+                    </label>
+                    {resumes.map((resume) => (
+                      <label key={resume.id} className={cn(resumeRow, "border-grey-100 bg-grey-25 hover:bg-grey-50")}>
+                        <ResumeOption resume={resume} />
+                        <RadioGroupItem value={resume.id} />
+                      </label>
+                    ))}
                   </RadioGroup>
                 )}
               </div>
