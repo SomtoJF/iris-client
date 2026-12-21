@@ -8,6 +8,9 @@ import {
 } from "@/components/ui/popover";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { Resume } from "@/services/resume";
+import { AutoSelectResumeOption, ResumeOption } from "./ResumeOption";
+
+const optionRow = "flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-[10px] border px-3 py-2";
 
 export function ResumeSelectionPopover({
   selectedCount,
@@ -56,25 +59,20 @@ export function ResumeSelectionPopover({
         {resumes.length === 0 ? (
           <p className="ts-sm py-3 text-grey-500">{emptyMessage}</p>
         ) : (
-          <RadioGroup value={selectedResumeId} onValueChange={onResumeChange}>
+          <RadioGroup className="grid-cols-1" value={selectedResumeId} onValueChange={onResumeChange}>
             {autoSelectValue && (
-              <label className="ts-sm flex cursor-pointer items-center gap-2 rounded-[10px] border border-grey-100 px-3 py-2 text-grey-900 hover:bg-grey-25">
+              <label className={`${optionRow} border-purple-100 bg-purple-50 hover:bg-purple-100`}>
+                <AutoSelectResumeOption />
                 <RadioGroupItem value={autoSelectValue} />
-                Automatically select a resume for each job
               </label>
             )}
             {resumes.map((resume) => (
               <label
                 key={resume.id}
-                className="ts-sm flex cursor-pointer items-center gap-2 rounded-[10px] border border-grey-100 px-3 py-2 text-grey-900 hover:bg-grey-25"
+                className={`${optionRow} border-grey-100 hover:bg-grey-25`}
               >
+                <ResumeOption resume={resume} />
                 <RadioGroupItem value={resume.id} />
-                <span className="min-w-0 flex-1 truncate">
-                  {resume.displayName || resume.fileName}
-                </span>
-                {resume.isActive ? (
-                  <span className="ts-xs text-grey-500">Active</span>
-                ) : null}
               </label>
             ))}
           </RadioGroup>

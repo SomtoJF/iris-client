@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input, Section, Switch } from "@/components/redesign/form";
-import { ago } from "@/components/redesign/format";
+import { ago, formatFileSize } from "@/components/redesign/format";
 import * as I from "@/components/redesign/icons";
 import {
   Btn,
@@ -87,12 +87,6 @@ function AutoSelectSetting() {
       </div>
     </Section>
   );
-}
-
-function fileSize(bytes: number) {
-  return bytes > 1e6
-    ? `${(bytes / 1e6).toFixed(1)} MB`
-    : `${Math.round(bytes / 1e3)} KB`;
 }
 
 async function downloadResume(resume: Resume) {
@@ -187,7 +181,7 @@ function ResumeRow({ resume }: { resume: Resume }) {
         )}
       </div>
       <span className="ts-sm px-3 tabular-nums text-grey-500">
-        {fileSize(resume.fileSize)}
+        {formatFileSize(resume.fileSize)}
       </span>
       <span className="ts-sm px-3 text-grey-400">{ago(resume.createdAt)}</span>
       <Menu
@@ -379,7 +373,7 @@ function ResumeFiles() {
               disabled={upload.isPending}
             />
             <span className="ts-xs truncate text-grey-500">
-              {file.name} · {fileSize(file.size)}
+              {file.name} · {formatFileSize(file.size)}
             </span>
           </div>
           <Btn

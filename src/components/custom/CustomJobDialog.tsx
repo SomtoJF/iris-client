@@ -1,13 +1,17 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loading } from "@/components/redesign/icons";
-import { FormSelect, Input } from "@/components/redesign/form";
+import { Select as SelectPrimitive } from "radix-ui";
+import { CheckFill, Loading } from "@/components/redesign/icons";
+import { Input } from "@/components/redesign/form";
 import { Btn } from "@/components/redesign/ui";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectGroup, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import { queryKeys } from "@/querykeyfactory";
 import { fetchResumes } from "@/services/resume";
 import { useFetchCurrentUser } from "@/hooks/user";
+import { AutoSelectResumeOption, ResumeOption } from "./ResumeOption";
 
 /** Returns a user-facing message when the URL must not be used, or null if allowed. */
 function blockedCustomJobUrlMessage(urlString: string): string | null {
@@ -55,6 +59,18 @@ interface CustomJobDialogProps {
 }
 
 const DEFAULT_RESUME = "default";
+const AUTO_SELECT_LABEL = "Automatically select a resume";
+
+function ResumeSelectItem({ children, className, ...props }: ComponentProps<typeof SelectPrimitive.Item>) {
+  return (
+    <SelectPrimitive.Item {...props} className={cn("relative flex min-w-0 cursor-default select-none flex-col rounded-[8px] px-2.5 py-2 pr-9 outline-none data-highlighted:bg-grey-50", className)}>
+      <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+      <SelectPrimitive.ItemIndicator className="absolute right-2.5 top-1/2 -translate-y-1/2 text-grey-600">
+        <CheckFill aria-hidden className="size-4" />
+      </SelectPrimitive.ItemIndicator>
+    </SelectPrimitive.Item>
+  );
+}
 
 export default function CustomJobDialog({ open, onOpenChange, onSubmit, isLoading }: CustomJobDialogProps) {
   const { user } = useFetchCurrentUser();
@@ -69,6 +85,9 @@ export default function CustomJobDialog({ open, onOpenChange, onSubmit, isLoadin
     queryFn: fetchResumes,
     enabled: open,
   });
+  const selectedResume = resumes.find((resume) => resume.id === resumeId);
+  const selectedResumeName = selectedResume?.displayName || selectedResume?.fileName || "Default resume";
+  const showAutoSelect = !resumeId && user?.resumeAutoSelect;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -110,16 +129,29 @@ export default function CustomJobDialog({ open, onOpenChange, onSubmit, isLoadin
             </Field>
             <Field>
               <FieldLabel htmlFor="job-resume">Resume</FieldLabel>
-              <FormSelect
-                id="job-resume"
-                value={resumeId || DEFAULT_RESUME}
-                disabled={isLoading}
-                onValueChange={(value) => setResumeId(value === DEFAULT_RESUME ? "" : value)}
-                options={[
-                  [DEFAULT_RESUME, user?.resumeAutoSelect ? "Automatically select a resume" : "Default resume"],
-                  ...resumes.map((resume) => [resume.id, resume.displayName || resume.fileName] as const),
-                ]}
-              />
+              <Select value={resumeId || DEFAULT_RESUME} disabled={isLoading}
+                onValueChange={(value) => setResumeId(value === DEFAULT_RESUME ? "" : value)}>
+                <SelectTrigger id="job-resume" size="form"
+                  className={cn("w-full min-w-0 gap-2 [&>[data-slot=select-value]]:min-w-0", showAutoSelect && "h-auto min-h-[52px] bg-purple-50/50")}>
+                  <SelectValue>
+                    {showAutoSelect ? <AutoSelectResumeOption /> : <span className="min-w-0 truncate" title={selectedResumeName}>{selectedResumeName}</span>}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent position="popper" align="start"
+                  className="iris-redesign w-(--radix-select-trigger-width) max-w-(--radix-select-content-available-width) rounded-[12px] border border-grey-100 bg-white">
+                  <SelectGroup className="grid gap-1">
+                    <ResumeSelectItem value={DEFAULT_RESUME} textValue={user?.resumeAutoSelect ? AUTO_SELECT_LABEL : "Default resume"}
+                      className={user?.resumeAutoSelect ? "bg-purple-50 data-highlighted:bg-purple-100" : "ts-sm"}>
+                      {user?.resumeAutoSelect ? <AutoSelectResumeOption /> : "Default resume"}
+                    </ResumeSelectItem>
+                    {resumes.map((resume) => (
+                      <ResumeSelectItem key={resume.id} value={resume.id} textValue={resume.displayName || resume.fileName}>
+                        <ResumeOption resume={resume} />
+                      </ResumeSelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </Field>
           </FieldGroup>
           <Btn type="submit" variant="dark" size="md" disabled={!jobUrl.trim() || isLoading || !!blockedMessage}>

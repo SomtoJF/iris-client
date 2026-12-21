@@ -1,5 +1,11 @@
 export const hostOf = (url?: string | null) => { if (!url) return null; try { return new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, ""); } catch { return null; } };
 
+export function formatFileSize(bytes: number) {
+  return bytes > 1e6
+    ? `${(bytes / 1e6).toFixed(1)} MB`
+    : `${Math.round(bytes / 1e3)} KB`;
+}
+
 export function category(title: string) {
   const t = title.toLowerCase();
   if (/design|ux|ui\b|product designer/.test(t)) return "Design";
