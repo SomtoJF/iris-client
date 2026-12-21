@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
-  Check, Chip, CompanyAvatar, GroupRow, JobTitle, LinkPill, Menu, MenuItem, MenuLabel, MenuRule,
+  Check, Chip, CompanyAvatar, GroupRow, JobTitle, LinkPill, Logo, Menu, MenuItem, MenuLabel, MenuRule,
   ReplyLabel, Square, StatusPill, TableHead,
 } from "@/components/redesign/ui";
 import * as I from "@/components/redesign/icons";
@@ -116,7 +116,8 @@ export function ApplicationList({ apps, openId, updatingReply, onOpen, onReplyCh
                     onChange={(checked) => onSelect([app.id], checked)} /> : <span />}
                   <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(app.id); }}
                     className="flex min-w-0 items-center gap-3 px-3 text-left">
-                    <CompanyAvatar name={app.companyName} /><JobTitle title={app.jobTitle} company={app.companyName} />
+                    {app.companyDomain ? <Logo name={app.companyName} domain={app.companyDomain} /> : <CompanyAvatar name={app.companyName} />}
+                    <JobTitle title={app.jobTitle} company={app.companyName} />
                   </button>
                   <span className="flex justify-end px-3"><StatusPill status={app.status} /></span>
                   <span className="flex justify-end px-3" onClick={(event) => event.stopPropagation()}>

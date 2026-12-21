@@ -17,6 +17,7 @@ export interface JobApplication {
   url: string;
   jobTitle: string;
   companyName: string;
+  companyDomain?: string;
   status:
     | "pending"
     | "started"

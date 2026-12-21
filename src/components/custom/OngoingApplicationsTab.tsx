@@ -136,6 +136,9 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
           updatedAt: data.updatedAt,
         });
       }),
+      addEventListener("APPLICATION_COMPANY_UPDATED", () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.jobApplication.lists() });
+      }),
       addEventListener("APPLICATION_HALTED", (data) => {
         toast.info(`Application halted for ${data.jobTitle} at ${data.companyName} — truthful answers were not possible`);
         updateJob(data.id, { status: "halted" });
