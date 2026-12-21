@@ -20,40 +20,49 @@ const CHROME_EXTENSION_URL = "https://chromewebstore.google.com/detail/iris/gkaf
 const RAIL_KEY = "iris-v2-rail";
 const WORKSPACE = [
   { to: "/dashboard", label: "Overview", icon: I.Process, active: I.ProcessActive },
-  { to: "/job-search", label: "Job Search", icon: I.FindJobs, active: I.FindJobsActive },
   { to: "/applications", label: "Applications", icon: I.Suitcase, active: I.SuitcaseActive },
   { to: "/analytics", label: "Analytics", icon: I.ChartDecrease, active: I.ChartDecreaseActive },
+];
+const TOOLS = [
+  { to: "/job-search", label: "Find jobs", icon: I.FindJobs, active: I.FindJobsActive },
 ];
 const ACCOUNT = [
   { to: "/settings/application-profile", label: "Settings", icon: I.Settings4, active: I.Settings4Active, section: "/settings" },
   { to: "/feedback", label: "Feedback", icon: I.ThumbUp2, active: I.ThumbUp2Active },
 ];
-type NavigationItem = (typeof WORKSPACE | typeof ACCOUNT)[number];
+type NavigationItem = (typeof WORKSPACE | typeof TOOLS | typeof ACCOUNT)[number];
 
 function Wordmark() {
   return (
     <>
       <IrisMark />
-      <span className="font-title text-[18px] font-bold leading-5 tracking-[-0.01em]">iris</span>
+      <span className="font-title text-[18px] font-bold leading-5 tracking-[-0.01em] text-grey-900">iris</span>
     </>
   );
 }
 
-const navRow = "ts-sm flex h-8 items-center gap-2 rounded-[8px] px-2 text-grey-700 transition-colors hover:bg-grey-50/60 hover:text-grey-900 [&_svg]:size-4 [&_svg]:shrink-0";
-const railRow = "grid size-8 place-items-center rounded-[8px] text-grey-400 transition-colors hover:bg-grey-50/60 hover:text-grey-900 [&_svg]:size-4";
-const accountRow = "ts-sm h-8 cursor-pointer rounded-[10px] px-2 text-grey-700 focus:bg-grey-25 focus:text-grey-900";
+const navRow = "ts-sm flex h-8 items-center gap-2 rounded-[8px] px-2 transition-colors [&_svg]:size-4 [&_svg]:shrink-0";
+const railRow = "grid size-8 place-items-center rounded-[8px] transition-colors [&_svg]:size-4";
+const inactiveRow = "hover:bg-grey-50/60 hover:text-grey-900";
+const accountRow = "ts-sm h-8 cursor-pointer rounded-[10px] px-2 text-grey-700 focus:bg-grey-25 focus:text-grey-700";
 
-function NavItem({ item, compact, onNavigate }: { item: NavigationItem; compact?: boolean; onNavigate?: () => void }) {
+function NavItem({ item, compact, quiet, onNavigate }: { item: NavigationItem; compact?: boolean; quiet?: boolean; onNavigate?: () => void }) {
   const { pathname } = useLocation();
   const section = "section" in item ? item.section : item.to;
   const current = pathname === section || pathname.startsWith(section + "/");
   const Icon = current ? item.active : item.icon;
+  const iconColor = quiet ? "text-grey-300" : "text-grey-400";
   return (
     <NavLink to={item.to} onClick={onNavigate} title={compact ? item.label : undefined}
       aria-label={compact ? item.label : undefined} aria-current={current ? "page" : undefined}
-      className={cn(compact ? railRow : navRow, current && "bg-grey-50 text-grey-900")}>
-      <Icon className={current ? "text-grey-900" : "text-grey-400"} />
-      {!compact && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+      className={cn(compact ? railRow : navRow,
+        current ? "bg-grey-50 text-grey-900" : cn(inactiveRow, compact ? iconColor : "text-grey-700"))}>
+      {compact ? <Icon /> : (
+        <>
+          <span className={current ? "text-grey-900" : iconColor}><Icon /></span>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        </>
+      )}
     </NavLink>
   );
 }
@@ -99,17 +108,39 @@ function AccountMenu({ compact, onNavigate }: { compact?: boolean; onNavigate?: 
           <AccountAvatar initials={initials} large />
           <div className="min-w-0">
             <div className="ts-sm truncate text-grey-900">{name}</div>
-            <div className="ts-xs text-grey-500">Free plan</div>
+            <div className="ts-xs text-grey-400">Free plan</div>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-grey-50" />
         <DropdownMenuGroup>
           <DropdownMenuItem className={accountRow} asChild><Link to="/feedback" onClick={onNavigate}><I.ThumbUp2 />Feedback</Link></DropdownMenuItem>
           <DropdownMenuItem className={accountRow} asChild><Link to="/settings/account" onClick={onNavigate}><I.Settings4 />Settings</Link></DropdownMenuItem>
-          <DropdownMenuItem className={cn(accountRow, "text-red-600 focus:text-red-600")} onSelect={handleLogout}><I.Exit />Logout</DropdownMenuItem>
+          <DropdownMenuItem className={cn(accountRow, "text-red-600 focus:text-red-600 focus:[&_svg]:text-red-600")} onSelect={handleLogout}><I.Exit />Logout</DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function ToolsNav({ compact, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+  const [open, setOpen] = useState(true);
+
+  return (
+    <div className={compact ? "contents" : "flex flex-col gap-2"}>
+      {compact ? (
+        <div className="h-px w-8 bg-grey-100" />
+      ) : (
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+          className="ts-xs flex items-center gap-0.5 self-start rounded px-1 text-grey-500 hover:text-grey-900">
+          Tools<I.DownFill className={cn("size-3.5 text-grey-300 transition-transform duration-150", !open && "-rotate-90")} />
+        </button>
+      )}
+      {(compact || open) && (
+        <nav aria-label="Tools" className="grid gap-0.5">
+          {TOOLS.map((item) => <NavItem key={item.to} item={item} compact={compact} onNavigate={onNavigate} />)}
+        </nav>
+      )}
+    </div>
   );
 }
 
@@ -126,7 +157,7 @@ function SidebarContent({ compact, onToggle, onNavigate }: { compact?: boolean; 
         <div className="flex h-8 shrink-0 items-center justify-between gap-2">
           <Link to="/dashboard" onClick={onNavigate} aria-label="Iris home" className="flex h-8 items-center gap-1.5 rounded-[8px] px-2"><Wordmark /></Link>
           <div className="flex items-center gap-2">
-            <Link to="/job-search" onClick={onNavigate} aria-label="Job Search" title="Job Search (Ctrl or ⌘K)" className="grid size-[26px] place-items-center rounded-[8px] text-grey-400 hover:bg-grey-50 hover:text-grey-900"><I.Search className="size-4" /></Link>
+            <Link to="/job-search" onClick={onNavigate} aria-label="Find jobs" title="Find jobs (Ctrl or ⌘K)" className="grid size-[26px] place-items-center rounded-[8px] text-grey-400 hover:bg-grey-50 hover:text-grey-900"><I.Search className="size-4" /></Link>
             {onToggle && <IconBtn label="Hide sidebar" onClick={onToggle}><I.SidebarClose /></IconBtn>}
           </div>
         </div>
@@ -134,12 +165,13 @@ function SidebarContent({ compact, onToggle, onNavigate }: { compact?: boolean; 
       <nav aria-label="Workspace" className="grid gap-0.5">
         {WORKSPACE.map((item) => <NavItem key={item.to} item={item} compact={compact} onNavigate={onNavigate} />)}
       </nav>
+      <ToolsNav compact={compact} onNavigate={onNavigate} />
       <div className="min-h-4 flex-1" />
       <nav aria-label="Account" className="grid gap-0.5">
-        {ACCOUNT.map((item) => <NavItem key={item.to} item={item} compact={compact} onNavigate={onNavigate} />)}
+        {ACCOUNT.map((item) => <NavItem key={item.to} item={item} compact={compact} onNavigate={onNavigate} quiet />)}
         <a href={CHROME_EXTENSION_URL} target="_blank" rel="noreferrer" aria-label="Add to Chrome" title={compact ? "Add to Chrome" : undefined}
-          className={compact ? railRow : navRow}>
-          <I.Plugin2 className="text-grey-400" />
+          className={cn(compact ? railRow : navRow, inactiveRow, compact ? "text-grey-300" : "text-grey-700")}>
+          <I.Plugin2 className={compact ? undefined : "text-grey-300"} />
           {!compact && <><span className="flex-1 truncate">Add to Chrome</span><I.ArrowRightUp className="text-grey-400" /></>}
         </a>
       </nav>
