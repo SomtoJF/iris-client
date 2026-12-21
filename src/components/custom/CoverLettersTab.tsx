@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Btn, CompanyAvatar, EmptyState, JobTitle, Page, SearchBox, TableHead } from "@/components/redesign/ui";
+import { Btn, CompanyAvatar, EmptyState, JobTitle, Logo, Page, SearchBox, TableHead } from "@/components/redesign/ui";
 import { Add } from "@/components/redesign/icons";
 import { ago } from "@/components/redesign/format";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,8 @@ function Letters({ letters, openId, retryingId, onOpen, onRetry }: {
           <div key={letter.id} onClick={() => onOpen(letter.id)}
             className={cn(COLS, "h-[72px] cursor-pointer border-b border-grey-50 px-2 hover:bg-grey-25", openId === letter.id && "bg-grey-25")}>
             <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(letter.id); }} className="flex min-w-0 items-center gap-3 px-3 text-left">
-              <CompanyAvatar name={letter.companyName} /><JobTitle title={letter.jobTitle} company={letter.companyName} />
+              {letter.companyDomain ? <Logo name={letter.companyName} domain={letter.companyDomain} /> : <CompanyAvatar name={letter.companyName} />}
+              <JobTitle title={letter.jobTitle} company={letter.companyName} />
             </button>
             <div className="flex items-center justify-end gap-2 px-3">
               <span className={cn("ts-sm", statusTone[letter.status].className)}>{statusTone[letter.status].label}</span>

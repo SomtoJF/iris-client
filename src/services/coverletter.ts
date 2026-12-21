@@ -5,6 +5,7 @@ export type CoverLetterStatus = "processing" | "ready" | "failed";
 export interface CoverLetterListItem {
   id: string;
   companyName: string;
+  companyDomain?: string;
   jobTitle: string;
   jobDescription: string;
   coverLetterPreview: string;
