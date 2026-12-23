@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { countries } from "country-data-list";
 import { useSearchParams } from "react-router";
 
 import { Input } from "@/components/redesign/form";
 import { CheckCircle, History, Loading, Location, Search } from "@/components/redesign/icons";
-import { Btn, Check, EmptyState, JobTitle, LinkPill, Logo, Shimmer, TableHead } from "@/components/redesign/ui";
+import { Btn, Check, CompanyAvatar, EmptyState, JobTitle, LinkPill, Logo, Shimmer, TableHead } from "@/components/redesign/ui";
+import { useOptionalRealtimeEvents } from "@/context/RealTimeEventContext";
 import { cn } from "@/lib/utils";
 import { ago } from "@/components/redesign/format";
 import { CountryDropdown } from "@/components/ui/country-dropdown";
@@ -16,7 +17,8 @@ import { queryKeys } from "@/querykeyfactory";
 import { applyToJob } from "@/services/job";
 import { useFetchCurrentUser } from "@/hooks/user";
 import { fetchResumes } from "@/services/resume";
-import { fetchJobSearchHistory, searchJobs, type DiscoveredJob, type JobSearchHistoryEntry } from "@/services/jobSearch";
+import { ApiError } from "@/services/api";
+import { fetchJobSearchHistory, fetchLatestJobSearchRun, searchJobs, type DiscoveredJob, type JobSearchHistoryEntry } from "@/services/jobSearch";
 import { ResumeSelectionPopover } from "./ResumeSelectionPopover";
 
 const DATE_RANGE_LABELS = {
@@ -29,9 +31,6 @@ const DATE_RANGE_LABELS = {
 
 type DateRange = keyof typeof DATE_RANGE_LABELS;
 type SearchFilters = { searchQuery: string; location: string; dateCutoff: DateRange };
-type SearchState =
-  | { status: "idle" | "loading" | "error" }
-  | { status: "ready"; jobs: DiscoveredJob[] };
 
 const COLUMNS = "grid grid-cols-[38px_minmax(0,1fr)_200px_120px_120px] items-center";
 const NO_JOBS: DiscoveredJob[] = [];
@@ -172,8 +171,13 @@ function ResultRow({ job, started, pending, selected, onSelect, onApply }: {
     <div className={cn(COLUMNS, "h-16 border-b border-grey-50 px-2 transition-colors hover:bg-grey-25")}>
       {done || pending ? <span /> : <Check label={`Select ${job.title} at ${job.companyName}`} checked={selected} onChange={onSelect} />}
       <div className="flex min-w-0 items-center gap-3 px-3">
-        <Logo name={job.companyName} url={job.url} />
-        <JobTitle title={job.title} company={job.companyName} />
+        {job.companyDomain
+          ? <Logo name={job.companyName} domain={job.companyDomain} />
+          : <CompanyAvatar name={job.companyName} />}
+        <div className="min-w-0">
+          <JobTitle title={job.title} company={job.companyName} />
+          {job.locationUnverified && <span className="block truncate text-[11px] text-grey-600">Check location eligibility</span>}
+        </div>
       </div>
       <span className="min-w-0 px-3"><LinkPill href={job.url} /></span>
       <span className="ts-sm px-3 text-grey-400">{posted || "—"}</span>
@@ -226,10 +230,29 @@ const autoSelectResume = "auto";
 
 export default function SearchJobsTab() {
   const { user } = useFetchCurrentUser();
+  const { addEventListener, isConnected } = useOptionalRealtimeEvents() ?? {};
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [filters, setFilters] = useState(() => filtersFromUrl(searchParams));
-  const [search, setSearch] = useState<SearchState>({ status: "idle" });
+  const [draftFilters, setFilters] = useState<SearchFilters | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [failedSubmissionRun, setFailedSubmissionRun] = useState<string | null | undefined>();
+  const userId = user?.id;
+  const latestKey = useMemo(() => queryKeys.jobSearch.latest(userId), [userId]);
+  const latest = useQuery({
+    queryKey: latestKey,
+    queryFn: ({ signal }) => fetchLatestJobSearchRun(signal),
+    enabled: Boolean(user?.id),
+    refetchOnMount: "always",
+    refetchInterval: (query) => query.state.data?.status === "processing" ? 5000 : false,
+  });
+  const run = latest.data;
+  const filters = draftFilters ?? (run ? {
+    searchQuery: run.searchQuery,
+    location: run.location,
+    dateCutoff: normalizeDateRange(run.dateCutoff),
+  } : filtersFromUrl(searchParams));
+  const restoring = latest.isPending || (!latest.isFetchedAfterMount && latest.isFetching);
+  const isSearching = restoring || submitting || run?.status === "processing";
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [started, setStarted] = useState<Set<string>>(() => new Set());
   const [applying, setApplying] = useState<Set<string>>(() => new Set());
@@ -246,7 +269,7 @@ export default function SearchJobsTab() {
 
   const runSearch = useCallback(async (next: SearchFilters) => {
     const query = next.searchQuery.trim();
-    if (searchInFlight.current || !query) return;
+    if (searchInFlight.current || isSearching || !query) return;
     searchInFlight.current = true;
     initialSearchStarted.current = true;
 
@@ -258,21 +281,36 @@ export default function SearchJobsTab() {
       params.set("date", next.dateCutoff);
       return params;
     }, { replace: true });
-    setSearch({ status: "loading" });
+    setSubmitting(true);
+    setFailedSubmissionRun(undefined);
     setSelected(new Set());
     setResumePickerOpen(false);
 
     try {
-      const { jobs } = await searchJobs({ ...next, searchQuery: query, dateCutoff: next.dateCutoff === "any" ? null : next.dateCutoff });
-      setSearch({ status: "ready", jobs });
+      const accepted = await searchJobs({ ...next, searchQuery: query, dateCutoff: next.dateCutoff === "any" ? null : next.dateCutoff });
+      await queryClient.cancelQueries({ queryKey: latestKey });
+      queryClient.setQueryData(latestKey, accepted);
       void queryClient.invalidateQueries({ queryKey: queryKeys.jobSearch.history() });
     } catch (error) {
-      setSearch({ status: "error" });
-      toast.error(error instanceof Error ? error.message : "Job search failed");
+      if (!(error instanceof ApiError && error.status === 409)) {
+        setFailedSubmissionRun(run?.runId ?? null);
+        toast.error(error instanceof Error ? error.message : "Job search failed");
+      }
     } finally {
+      await queryClient.invalidateQueries({ queryKey: latestKey });
       searchInFlight.current = false;
+      setSubmitting(false);
     }
-  }, [queryClient, setSearchParams]);
+  }, [isSearching, latestKey, queryClient, run?.runId, setSearchParams]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const unsubscribe = addEventListener?.(["JOB_SEARCH_RUN_UPDATED", "JOB_SEARCH_COMPANY_UPDATED"], () => {
+      void queryClient.invalidateQueries({ queryKey: latestKey });
+    });
+    if (isConnected) void queryClient.invalidateQueries({ queryKey: latestKey });
+    return unsubscribe;
+  }, [addEventListener, isConnected, latestKey, queryClient, userId]);
 
   const repeatSearch = useCallback((entry: JobSearchHistoryEntry) => {
     const country = findCountry(entry.location);
@@ -281,14 +319,10 @@ export default function SearchJobsTab() {
   }, [runSearch]);
 
   useEffect(() => {
-    if (initialSearchStarted.current) return;
+    if (initialSearchStarted.current || !latest.isFetchedAfterMount || !latest.isSuccess || latest.data) return;
     const fromUrl = filtersFromUrl(searchParams);
-    if (fromUrl.searchQuery) {
-      void runSearch(fromUrl);
-    } else if (history.data?.length) {
-      repeatSearch(history.data[0]);
-    }
-  }, [history.data, repeatSearch, runSearch, searchParams]);
+    if (fromUrl.searchQuery) void runSearch(fromUrl);
+  }, [latest.data, latest.isFetchedAfterMount, latest.isSuccess, runSearch, searchParams]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -299,7 +333,9 @@ export default function SearchJobsTab() {
     void runSearch(filters);
   }
 
-  const jobs = search.status === "ready" ? search.jobs : NO_JOBS;
+  const searchFailed = failedSubmissionRun === (run?.runId ?? null) || (!run && latest.isError) || run?.status === "failed";
+  const searchCompleted = !isSearching && !searchFailed && run?.status === "completed";
+  const jobs = searchCompleted ? run.jobs : NO_JOBS;
   const selectedUrls = jobs.filter((job) => selected.has(job.url) && !job.applied && !started.has(job.url) && !applying.has(job.url)).map((job) => job.url);
 
   function toggleSelection(url: string, checked: boolean) {
@@ -337,16 +373,16 @@ export default function SearchJobsTab() {
   return (
     <>
       <div className="flex flex-col gap-3">
-        <SearchForm filters={filters} onChange={setFilters} onSubmit={submit} isSearching={search.status === "loading"} />
-        <SearchHistory entries={history.data ?? []} status={history.status} isSearching={search.status === "loading"} onUse={repeatSearch} />
+        <SearchForm filters={filters} onChange={setFilters} onSubmit={submit} isSearching={isSearching} />
+        <SearchHistory entries={history.data ?? []} status={history.status} isSearching={isSearching} onUse={repeatSearch} />
       </div>
-      {search.status === "idle" && <EmptyState art="favorite" title="Search for your next role"
+      {!run && !isSearching && !searchFailed && <EmptyState art="favorite" title="Search for your next role"
         body="Iris looks across job boards. Pick the ones you like and apply to all of them at once." />}
-      {search.status === "loading" && <div className="grid gap-2" role="status" aria-label="Searching">
+      {isSearching && <div className="grid gap-2" role="status" aria-label="Searching">
         <Shimmer className="h-11" />{[0, 1, 2, 3, 4].map((index) => <Shimmer key={index} className="h-16" />)}
       </div>}
-      {search.status === "error" && <EmptyState art="pending" title="Search couldn't finish" body="Try your search again." />}
-      {search.status === "ready" && (jobs.length === 0 ? <EmptyState art="pending" title="No roles found"
+      {!isSearching && searchFailed && <EmptyState art="pending" title="Search couldn't finish" body="Try your search again." />}
+      {searchCompleted && (jobs.length === 0 ? <EmptyState art="pending" title="No roles found"
         body="Try a broader title, another country, or a longer date range." /> : (
         <SearchResults jobs={jobs} started={started} applying={applying} selected={selected}
           onSelect={toggleSelection} onSelectAll={(urls) => setSelected(new Set(urls))} onApply={(url) => void startApplications([url])}

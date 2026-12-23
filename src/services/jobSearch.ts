@@ -4,11 +4,20 @@ export interface DiscoveredJob {
   title: string;
   url: string;
   companyName: string;
+  companyDomain?: string;
+  locationUnverified?: boolean;
   datePosted: string;
   applied: boolean;
 }
 
+export type JobSearchRunStatus = "processing" | "completed" | "failed";
+
 export interface JobSearchResponse {
+  runId: string;
+  status: JobSearchRunStatus;
+  searchQuery: string;
+  location: string;
+  dateCutoff: string | null;
   jobs: DiscoveredJob[];
 }
 
@@ -30,7 +39,7 @@ export async function searchJobs(body: {
     body: JSON.stringify(body),
     fallbackError: "Job search failed",
   })) as JobSearchResponse;
-  return { jobs: res.jobs ?? [] };
+  return res;
 }
 
 export async function fetchJobSearchHistory(): Promise<JobSearchHistoryEntry[]> {
@@ -39,4 +48,11 @@ export async function fetchJobSearchHistory(): Promise<JobSearchHistoryEntry[]> 
     fallbackError: "Failed to load search history",
   })) as { data?: JobSearchHistoryEntry[] };
   return res.data ?? [];
+}
+
+export async function fetchLatestJobSearchRun(signal?: AbortSignal): Promise<JobSearchResponse | null> {
+  return (await apiFetch("/jobs/search/runs/latest", {
+    signal,
+    fallbackError: "Failed to load job search",
+  })) as JobSearchResponse | null;
 }
