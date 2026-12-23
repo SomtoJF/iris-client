@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Btn, EmptyState, Page, ResponsivePanel, SearchBox, Shimmer, TableHead, Tabs, ToolButton } from "@/components/redesign/ui";
 import { cn } from "@/lib/utils";
-import { ago } from "@/components/redesign/format";
+import dayjs from "@/lib/dayjs";
 import * as I from "@/components/redesign/icons";
 import {
   DropdownMenu,
@@ -226,7 +226,7 @@ function FeedbackTable({
             <div role="cell" className="ts-sm inline-flex items-center gap-1.5 px-3 tabular-nums text-grey-500 [&_svg]:size-4 [&_svg]:text-grey-400">
               <I.Comment />{issue.commentCount}
             </div>
-            <div role="cell" className="ts-sm whitespace-nowrap px-3 text-right text-grey-400">{ago(issue.createdAt)}</div>
+            <div role="cell" className="ts-sm whitespace-nowrap px-3 text-right text-grey-400">{issue.createdAt && dayjs(issue.createdAt).fromNow()}</div>
           </div>
         ))}
       </div>

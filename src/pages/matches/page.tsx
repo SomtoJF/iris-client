@@ -1,8 +1,9 @@
+import dayjs from "@/lib/dayjs";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import * as I from "@/components/redesign/icons";
-import { ago, category } from "@/components/redesign/format";
+import { category } from "@/components/redesign/format";
 import {
   AutopilotStrip, Btn, BtnLink, Check, Chip, Detail, EmptyState, Footer, IconBtn, JobTitle, LinkPill, Logo,
   Page, PanelHead, PanelSection, ResponsivePanel, Rule, SearchBox, Square, TableHead, Tabs,
@@ -48,7 +49,7 @@ function MatchPanel({ match, onClose, decide }: { match: Match; onClose: () => v
       <PanelSection title="Details">
         <div className="grid gap-2">
           <Detail icon={<I.Confidence />} label="Confidence"><Confidence fit={match.fit} size="md" /></Detail>
-          <Detail icon={<I.History />} label="Posted"><span className="text-grey-300">{ago(match.postedAt)}</span></Detail>
+          <Detail icon={<I.History />} label="Posted"><span className="text-grey-300">{match.postedAt && dayjs(match.postedAt).fromNow()}</span></Detail>
           {match.salary && <Detail icon={<I.SemicircleDash />} label="Salary"><span className="text-grey-800">{match.salary}</span></Detail>}
           <Detail icon={<I.CircleDotDashed />} label="Posting"><LinkPill href={match.url} /></Detail>
         </div>

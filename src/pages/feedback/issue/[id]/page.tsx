@@ -4,7 +4,7 @@ import { IssueTypePill, PanelError, ResolvedPill, Vote } from "@/components/feed
 import { useFeedbackEditor, type useIssueVote } from "@/components/feedback/use-feedback";
 import { Btn, Detail, IconBtn, PanelSection, Pill, Rule, Shimmer, StatusPill } from "@/components/redesign/ui";
 import { cn } from "@/lib/utils";
-import { ago } from "@/components/redesign/format";
+import dayjs from "@/lib/dayjs";
 import * as I from "@/components/redesign/icons";
 import { toast } from "@/hooks/toast";
 import { queryKeys } from "@/querykeyfactory";
@@ -85,9 +85,9 @@ export default function IssuePanel({
                   {data.isUserOwner && <Pill tone="green">You</Pill>}
                 </div>
               </Detail>
-              <Detail icon={<I.History />} label="Posted"><span className="text-grey-800">{ago(data.createdAt)}</span></Detail>
+              <Detail icon={<I.History />} label="Posted"><span className="text-grey-800">{data.createdAt && dayjs(data.createdAt).fromNow()}</span></Detail>
               {data.createdAt !== data.updatedAt && (
-                <Detail icon={<I.History />} label="Updated"><span className="text-grey-800">{ago(data.updatedAt)}</span></Detail>
+                <Detail icon={<I.History />} label="Updated"><span className="text-grey-800">{data.updatedAt && dayjs(data.updatedAt).fromNow()}</span></Detail>
               )}
             </div>
             {!data.isResolved && (user?.isAdmin || data.isUserOwner) && (
@@ -208,7 +208,7 @@ function Comment({
           <span className="break-all text-grey-700">{comment.ownerEmail}</span>
           {comment.isOwnerAdmin && <Pill tone="purple" className="!h-5">Iris team</Pill>}
           {comment.isUserOwner && <Pill tone="green" className="!h-5">You</Pill>}
-          <span>· {ago(comment.createdAt)}</span>
+          <span>· {comment.createdAt && dayjs(comment.createdAt).fromNow()}</span>
         </div>
         <p className="ts-sm mt-1 whitespace-pre-wrap break-words text-grey-800">{comment.commentText}</p>
       </div>

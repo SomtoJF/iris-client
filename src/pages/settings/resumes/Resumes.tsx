@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import { useRef, useState } from "react";
 import {
   useIsMutating,
@@ -7,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Input, Section, Switch } from "@/components/redesign/form";
-import { ago, formatFileSize } from "@/components/redesign/format";
+import { formatFileSize } from "@/components/redesign/format";
 import * as I from "@/components/redesign/icons";
 import {
   Btn,
@@ -183,7 +184,7 @@ function ResumeRow({ resume }: { resume: Resume }) {
       <span className="ts-sm px-3 tabular-nums text-grey-500">
         {formatFileSize(resume.fileSize)}
       </span>
-      <span className="ts-sm px-3 text-grey-400">{ago(resume.createdAt)}</span>
+      <span className="ts-sm px-3 text-grey-400">{resume.createdAt && dayjs(resume.createdAt).fromNow()}</span>
       <Menu
         align="end"
         className="w-[200px]"

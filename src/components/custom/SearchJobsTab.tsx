@@ -8,7 +8,7 @@ import { CheckCircle, History, Loading, Location, Search } from "@/components/re
 import { Btn, Check, CompanyAvatar, EmptyState, JobTitle, LinkPill, Logo, Shimmer, TableHead } from "@/components/redesign/ui";
 import { useOptionalRealtimeEvents } from "@/context/RealTimeEventContext";
 import { cn } from "@/lib/utils";
-import { ago } from "@/components/redesign/format";
+import dayjs from "@/lib/dayjs";
 import { CountryDropdown } from "@/components/ui/country-dropdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -114,7 +114,7 @@ function HistoryChip({ entry, disabled, onUse }: {
   const country = findCountry(entry.location)?.name ?? entry.location;
   return (
     <button type="button" className={RECENT_CHIP} onClick={() => onUse(entry)} disabled={disabled}
-      title={`${DATE_RANGE_LABELS[normalizeDateRange(entry.dateCutoff)]} · Searched ${ago(entry.requestedAt)}`}>
+      title={`${DATE_RANGE_LABELS[normalizeDateRange(entry.dateCutoff)]} · Searched ${entry.requestedAt && dayjs(entry.requestedAt).fromNow()}`}>
       <span className="truncate">{entry.searchQuery}</span>
       {country && <span className="shrink-0 text-grey-400">· {country}</span>}
     </button>
@@ -166,7 +166,8 @@ function ResultRow({ job, started, pending, selected, onSelect, onApply }: {
   onApply: () => void;
 }) {
   const done = job.applied || started;
-  const posted = job.datePosted && (Number.isNaN(Date.parse(job.datePosted)) ? job.datePosted : ago(job.datePosted));
+  const postedDate = dayjs(job.datePosted);
+  const posted = job.datePosted && (postedDate.isValid() ? postedDate.fromNow() : job.datePosted);
   return (
     <div className={cn(COLUMNS, "h-16 border-b border-grey-50 px-2 transition-colors hover:bg-grey-25")}>
       {done || pending ? <span /> : <Check label={`Select ${job.title} at ${job.companyName}`} checked={selected} onChange={onSelect} />}

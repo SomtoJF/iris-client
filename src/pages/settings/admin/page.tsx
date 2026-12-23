@@ -2,8 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { usePageTitle } from "@/hooks/page-title";
 import { useQuery } from "@tanstack/react-query";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
+import dayjs from "@/lib/dayjs";
 import { X } from "lucide-react";
 import { queryKeys } from "@/querykeyfactory";
 import {
@@ -24,8 +23,6 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-
-dayjs.extend(relativeTime);
 
 const LIMIT = 10;
 

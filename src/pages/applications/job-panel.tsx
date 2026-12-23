@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,7 +24,7 @@ import {
 import { useRealtimeEvents } from "@/context/RealTimeEventContext";
 import { queryKeys } from "@/querykeyfactory";
 import { getResumeDownloadUrl } from "@/services/resume";
-import { ago, category, hostOf } from "@/components/redesign/format";
+import { category, hostOf } from "@/components/redesign/format";
 import { getReplyStatus, REPLY } from "@/components/redesign/status";
 import { cn } from "@/lib/utils";
 import { ReplyMenu } from "./application-views";
@@ -62,7 +63,7 @@ function ApplicationActivity({ app }: { app: JobApplication }) {
               <span className="mt-1.5 size-2 shrink-0 rounded-full bg-grey-200" />
               <div className="min-w-0">
                 <div className="ts-sm text-grey-900">{event.text}</div>
-                <div className="ts-xs text-grey-400">{ago(event.at)}</div>
+                <div className="ts-xs text-grey-400">{event.at && dayjs(event.at).fromNow()}</div>
               </div>
             </li>
           ),
@@ -154,7 +155,7 @@ export function JobPanel({
             />
           </Detail>
           <Detail icon={<I.CalendarMonth />} label="Added">
-            <span className="text-grey-300">{ago(app.createdAt)}</span>
+            <span className="text-grey-300">{app.createdAt && dayjs(app.createdAt).fromNow()}</span>
           </Detail>
           {resumeName && (
             <Detail icon={<I.Document2 />} label=" Resume">

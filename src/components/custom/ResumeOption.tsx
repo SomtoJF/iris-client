@@ -1,5 +1,6 @@
+import dayjs from "@/lib/dayjs";
 import { Document2 } from "@/components/redesign/icons";
-import { ago, formatFileSize } from "@/components/redesign/format";
+import { formatFileSize } from "@/components/redesign/format";
 import type { Resume } from "@/services/resume";
 
 export function AutoSelectResumeOption() {
@@ -16,7 +17,7 @@ export function AutoSelectResumeOption() {
 
 export function ResumeOption({ resume }: { resume: Resume }) {
   const name = resume.displayName || resume.fileName;
-  const added = ago(resume.createdAt);
+  const added = resume.createdAt && dayjs(resume.createdAt).fromNow();
 
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">

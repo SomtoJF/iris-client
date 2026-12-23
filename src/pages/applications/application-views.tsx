@@ -1,3 +1,4 @@
+import dayjs from "@/lib/dayjs";
 import { useState, type ReactNode } from "react";
 import {
   Check, Chip, CompanyAvatar, GroupRow, JobTitle, LinkPill, Logo, Menu, MenuItem, MenuLabel, MenuRule,
@@ -5,7 +6,7 @@ import {
 } from "@/components/redesign/ui";
 import * as I from "@/components/redesign/icons";
 import type { JobApplication, ResponseStatus } from "@/services/job";
-import { ago, category, dayGroup, groupBy, hostOf } from "@/components/redesign/format";
+import { category, groupBy, hostOf } from "@/components/redesign/format";
 import { APP_STATUS, getReplyStatus, REPLY } from "@/components/redesign/status";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +90,14 @@ export function ApplicationList({ apps, openId, updatingReply, onOpen, onReplyCh
   onSelect: (ids: string[], checked: boolean) => void;
   actions: ReactNode;
 }) {
-  const groups = groupBy(apps, (app) => dayGroup(app.createdAt));
+  const today = dayjs().startOf("day");
+  const groups = groupBy(apps, (app) => {
+    if (!app.createdAt) return "Earlier";
+    const daysAgo = today.diff(dayjs(app.createdAt).startOf("day"), "day");
+    if (daysAgo <= 0) return "Today";
+    if (daysAgo === 1) return "Yesterday";
+    return daysAgo < 7 ? "This week" : "Earlier";
+  });
   const selectable = apps.filter((app) => isActionable(app.status)).map((app) => app.id);
   const allSelected = selectable.length > 0 && selectable.every((id) => selected.has(id));
 
@@ -129,7 +137,7 @@ export function ApplicationList({ apps, openId, updatingReply, onOpen, onReplyCh
                   <span className="flex justify-end px-3" onClick={(event) => event.stopPropagation()}>
                     <ReplyMenu app={app} saving={updatingReply.has(app.id)} onChange={onReplyChange} />
                   </span>
-                  <span className="ts-sm px-3 text-right text-grey-400">{ago(app.createdAt)}</span>
+                  <span className="ts-sm px-3 text-right text-grey-400">{app.createdAt && dayjs(app.createdAt).fromNow()}</span>
                 </div>
               ))}
             </div>
@@ -179,7 +187,7 @@ export function ApplicationBoard({ apps, openId, updatingReply, onOpen, onReplyC
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <StatusPill status={app.status} />
-                    <span className="ts-sm flex items-center gap-2 text-grey-400"><I.CalendarMonth className="size-[18px]" />{ago(app.createdAt)}</span>
+                    <span className="ts-sm flex items-center gap-2 text-grey-400"><I.CalendarMonth className="size-[18px]" />{app.createdAt && dayjs(app.createdAt).fromNow()}</span>
                   </div>
                 </article>
               ))}

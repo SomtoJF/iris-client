@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { Input, Row, Section } from "@/components/redesign/form";
-import { ago } from "@/components/redesign/format";
+import dayjs from "@/lib/dayjs";
 import { Logout } from "@/components/redesign/icons";
 import { Btn, Shimmer } from "@/components/redesign/ui";
 import { usePageTitle } from "@/hooks/page-title";
@@ -74,7 +74,7 @@ export default function Account() {
         {isPending ? <Shimmer className="h-24" /> : user && <>
           <Row label="Name"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{user.firstName} {user.lastName}</div></Row>
           <Row label="Email"><div className="ts-sm flex min-h-[38px] items-center break-all text-grey-900">{user.email}</div></Row>
-          <Row label="Joined"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{ago(user.createdAt)}</div></Row>
+          <Row label="Joined"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{user.createdAt && dayjs(user.createdAt).fromNow()}</div></Row>
         </>}
       </Section>
       <PasswordSettings />

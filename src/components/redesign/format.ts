@@ -8,28 +8,50 @@ export function formatFileSize(bytes: number) {
 
 export function category(title: string) {
   const t = title.toLowerCase();
+  if (
+    /\b(?:hr|hrbp|human resources|people (?:operations|ops|partner)|talent acquisition|recruit(?:er|ers|ing|ment))\b/.test(
+      t,
+    )
+  )
+    return "HR";
+  if (
+    /\b(?:customer (?:support|service|success)|(?:client|technical) support|help ?desk|service desk|call cent(?:er|re))\b/.test(
+      t,
+    )
+  )
+    return "Customer Support";
+  if (
+    /\b(?:marketing|growth market(?:er|ing)|brand (?:manager|strategist)|social media|seo|sem|copywriter|demand generation)\b/.test(
+      t,
+    )
+  )
+    return "Marketing";
+  if (
+    /\b(?:sales|business development|account executive|sdr|bdr|presales|pre-sales)\b/.test(
+      t,
+    )
+  )
+    return "Sales";
+  if (
+    /\b(?:finance|financial (?:analyst|controller|planning|advisor|adviser)|account(?:ant|ancy|ing)|accounts (?:payable|receivable)|treasury|payroll|bookkeep(?:er|ing)|fp\s*&\s*a|cfo|auditor)\b/.test(
+      t,
+    )
+  )
+    return "Finance";
   if (/design|ux|ui\b|product designer/.test(t)) return "Design";
+  if (
+    /\b(?:operations|business ops|logistics|supply chain|procurement|fulfill?ment)\b/.test(
+      t,
+    )
+  )
+    return "Operations";
   if (/engineer|developer|frontend|backend|software/.test(t)) return "Engineering";
   if (/research/.test(t)) return "Research";
   if (/product manager|pm\b/.test(t)) return "Product";
   if (/data|analyst/.test(t)) return "Data";
   return "Other";
 }
-export const ago = (iso?: string | null) => {
-  if (!iso) return "";
-  const m = Math.round((Date.now() - +new Date(iso)) / 6e4);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
-  const h = Math.round(m / 60); if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
-  const d = Math.round(h / 24); if (d < 7) return d === 1 ? "yesterday" : `${d} days ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-};
-/** Today / Yesterday / This week / Earlier, for the grey group rows. */
-export function dayGroup(iso: string) {
-  const d = new Date(iso); const t = new Date(); t.setHours(0, 0, 0, 0);
-  const diff = Math.floor((+t - +new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
-  return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff < 7 ? "This week" : "Earlier";
-}
+
 export function groupBy<T>(xs: T[], key: (x: T) => string) {
   const out: { label: string; items: T[] }[] = [];
   for (const item of xs) {

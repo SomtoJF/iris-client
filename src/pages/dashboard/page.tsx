@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
+import dayjs from "@/lib/dayjs";
 import {
   AlertCircle,
   ArrowRight,
@@ -27,8 +26,6 @@ import {
   type CoverLetterListItem,
 } from "@/services/coverletter";
 import { cn } from "@/lib/utils";
-
-dayjs.extend(relativeTime);
 
 const SUCCESSFUL_LIMIT = 5;
 const STATUS_LIMIT = 10;
@@ -60,10 +57,6 @@ const statusConfig: Record<
   },
 };
 
-function formatApplicationDate(application: JobApplication): string {
-  return dayjs(application.appliedAt ?? application.createdAt).fromNow();
-}
-
 function ApplicationRow({ application }: { application: JobApplication }) {
   const status = application.status as ApplicationStatus;
   const config = statusConfig[status];
@@ -84,7 +77,7 @@ function ApplicationRow({ application }: { application: JobApplication }) {
             {application.jobTitle}
           </span>
           <span className="shrink-0 text-sm text-muted-foreground">
-            {formatApplicationDate(application)}
+            {dayjs(application.appliedAt ?? application.createdAt).fromNow()}
           </span>
         </div>
         <p className="mt-1 truncate text-sm text-foreground">

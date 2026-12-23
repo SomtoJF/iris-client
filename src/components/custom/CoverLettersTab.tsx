@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Btn, CompanyAvatar, EmptyState, JobTitle, Logo, Page, SearchBox, TableHead } from "@/components/redesign/ui";
 import { Add } from "@/components/redesign/icons";
-import { ago } from "@/components/redesign/format";
+import dayjs from "@/lib/dayjs";
 import { cn } from "@/lib/utils";
 import { useRealtimeEvents } from "@/context/RealTimeEventContext";
 import { toast } from "@/hooks/toast";
@@ -44,7 +44,7 @@ function Letters({ letters, openId, retryingId, onOpen, onRetry }: {
               {letter.status === "failed" && <Btn variant="outline" size="sm" disabled={retryingId !== null}
                 onClick={(event) => { event.stopPropagation(); onRetry(letter.id); }}>Retry</Btn>}
             </div>
-            <span className="ts-sm px-3 text-right text-grey-400">{ago(letter.createdAt)}</span>
+            <span className="ts-sm px-3 text-right text-grey-400">{letter.createdAt && dayjs(letter.createdAt).fromNow()}</span>
           </div>
         ))}
       </div>
