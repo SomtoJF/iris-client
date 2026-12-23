@@ -70,6 +70,12 @@ export function ReplyMenu({ app, saving, onChange }: {
   );
 }
 
+function ApplicationCompanyLogo({ companyName, companyDomain }: Pick<JobApplication, "companyName" | "companyDomain">) {
+  return companyDomain
+    ? <Logo name={companyName} domain={companyDomain} />
+    : <CompanyAvatar name={companyName} />;
+}
+
 type ViewsProps = {
   apps: JobApplication[];
   openId?: string;
@@ -116,7 +122,7 @@ export function ApplicationList({ apps, openId, updatingReply, onOpen, onReplyCh
                     onChange={(checked) => onSelect([app.id], checked)} /> : <span />}
                   <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(app.id); }}
                     className="flex min-w-0 items-center gap-3 px-3 text-left">
-                    {app.companyDomain ? <Logo name={app.companyName} domain={app.companyDomain} /> : <CompanyAvatar name={app.companyName} />}
+                    <ApplicationCompanyLogo companyName={app.companyName} companyDomain={app.companyDomain} />
                     <JobTitle title={app.jobTitle} company={app.companyName} />
                   </button>
                   <span className="flex justify-end px-3"><StatusPill status={app.status} /></span>
@@ -166,7 +172,8 @@ export function ApplicationBoard({ apps, openId, updatingReply, onOpen, onReplyC
                   className={cn("flex cursor-pointer flex-col gap-8 rounded-[10px] border bg-white p-4 transition-colors active:cursor-grabbing", openId === app.id ? "border-grey-300" : "border-grey-100 hover:border-grey-200")}>
                   <div className="flex flex-col gap-4">
                     <button type="button" onClick={(event) => { event.stopPropagation(); onOpen(app.id); }} className="flex min-w-0 items-center gap-3 text-left">
-                      <CompanyAvatar name={app.companyName} /><JobTitle title={app.jobTitle} company={app.companyName} size="md" />
+                      <ApplicationCompanyLogo companyName={app.companyName} companyDomain={app.companyDomain} />
+                      <JobTitle title={app.jobTitle} company={app.companyName} size="md" />
                     </button>
                     <div className="flex flex-wrap gap-2"><Chip icon={<I.Group />}>{category(app.jobTitle)}</Chip>{hostOf(app.url) && <LinkPill href={app.url} />}</div>
                   </div>
