@@ -163,8 +163,8 @@ export function Check({ checked, onChange, label, header, indeterminate }: { che
 }
 
 // ---------- Logos: 32px r8 in tables and panels, 20px r5 in the inbox
-export function Logo({ name, url, domain, size = 32 }: { name: string; url?: string; domain?: string; size?: 20 | 24 | 32 }) {
-  const src = domain ? logoSrcForDomain(domain) : logoSrc(url, name);
+export function Logo({ name, url, domain, size = 32 }: { name?: string | null; url?: string; domain?: string; size?: 20 | 24 | 32 }) {
+  const src = domain ? logoSrcForDomain(domain) : logoSrc(url, name ?? "");
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const r = size === 20 ? 5 : 8;
   if (src && src !== failedSrc) {
@@ -182,8 +182,8 @@ const COMPANY_TONES = [
   "bg-pink-50 text-pink-600",
 ];
 
-export function CompanyAvatar({ name, size = 32 }: { name: string; size?: 20 | 24 | 32 }) {
-  const normalized = name.trim();
+export function CompanyAvatar({ name, size = 32 }: { name?: string | null; size?: 20 | 24 | 32 }) {
+  const normalized = name?.trim() ?? "";
   const toneIndex = Array.from(normalized.toLowerCase()).reduce((sum, char) => sum + char.codePointAt(0)!, 0) % COMPANY_TONES.length;
   const initials = normalized.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase();
   return (
