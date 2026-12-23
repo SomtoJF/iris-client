@@ -1,9 +1,10 @@
 // Figma: Frame 2147226743 (Matches) + "Matches sidebar".
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { api, type Match } from "@/lib/api";
+import { api, type Match, type Resume } from "@/lib/api";
+import { useResumes } from "@/components/resumes";
 import { useMatchDecision } from "@/pages/app/Matches";
 import { ApplyButton } from "./Shell";
 import {
@@ -11,18 +12,35 @@ import {
   PanelSection, Rule, Shimmer, SidePanel, Square, Tabs, TableHead, ToolButton, LinkPill, 
 } from "./ui";
 import * as I from "./icons";
+import { PlaceIcon } from "./places";
 
 type View = "new" | "approved" | "skipped";
 type Sort = "fit" | "salary" | "newest";
 const ARR = { remote: "Remote", hybrid: "Hybrid", in_office: "In office" } as const;
-const COLS = "grid grid-cols-[38px_minmax(220px,1.7fr)_34px_minmax(140px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_132px] items-center";
+const COLS = "grid grid-cols-[38px_minmax(220px,1.7fr)_34px_minmax(140px,1fr)_minmax(150px,1fr)_minmax(130px,1fr)_minmax(150px,1fr)_132px] items-center";
+const rname = (r?: Resume) => r ? r.displayName || r.fileName : "Default resume";
+
+/** Not in the Figma: which resume goes with a match. With "pick the best" off, it's always the default. */
+function useMatchResume() {
+  const { data: resumes } = useResumes();
+  const auto = useQuery({ queryKey: ["autopilot"], queryFn: api.autopilot });
+  const best = auto.data?.pickBestResume ?? true;
+  const guard = auto.data?.skipOnResumeGap ?? false;
+  const active = resumes?.find((r) => r.isActive) ?? resumes?.[0];
+  return {
+    resumes, best, guard,
+    of: (m: Match) => (best && resumes?.find((r) => r.id === m.resumeId)) || active,
+    /** Held back: the role asks for something no resume shows, and the user asked Iris not to apply then. */
+    held: (m: Match) => guard && !!m.resumeGap,
+  };
+}
 
 /** Bar + number. ≥85 green (Property 1=high), 70–84 grey (optimal), below 70 yellow (low). */
 export function Confidence({ fit, size = "sm" }: { fit: number; size?: "sm" | "md" }) {
   const color = fit >= 85 ? "var(--color-green-600)" : fit >= 70 ? "var(--color-grey-500)" : "var(--color-yellow-500)";
   if (size === "md") return <span className="ts-md tabular-nums" style={{ color }}>{fit}%</span>;
   return (
-    <span className="flex items-center justify-end gap-3" title={`${fit}% fit with your rules and resume`}>
+    <span className="flex items-center justify-end gap-3" data-tip={`${fit}% fit with your rules and resume`}>
       <span className="h-1 w-[90px] overflow-hidden rounded-full bg-grey-50"><span className="block h-full" style={{ width: `${fit}%`, background: color }} /></span>
       <span className="ts-sm w-9 text-right tabular-nums" style={{ color }}>{fit}%</span>
     </span>
@@ -32,13 +50,51 @@ export function Confidence({ fit, size = "sm" }: { fit: number; size?: "sm" | "m
 const caveat = (m: Match) => m.reasons.some((r) => r.kind === "bad") ? "var(--color-red-500)" : m.reasons.some((r) => r.kind === "warn") ? "var(--color-yellow-400)" : null;
 const salaryNum = (s: string | null) => Number(s?.replace(/[^\d.]/g, " ").trim().split(/\s+/)[0] ?? 0) || 0;
 
+function MatchResume({ m }: { m: Match }) {
+  const qc = useQueryClient();
+  const { resumes, best, of, held } = useMatchResume();
+  const r = of(m);
+  const change = useMutation({
+    mutationFn: (resumeId: string) => api.patchMatch(m.id, { resumeId }),
+    onMutate: (resumeId) => qc.setQueryData(["matches"], (old: Match[] | undefined) => old?.map((x) => x.id === m.id ? { ...x, resumeId, resumeWhy: "You picked this one" } : x)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["matches"] }),
+  });
+  return (
+    <PanelSection title="Resume">
+      <div className="flex flex-col gap-2">
+        <label className="ts-sm relative flex h-[38px] items-center gap-2 rounded-[10px] border border-grey-100 pl-3 pr-8 text-grey-900 hover:border-grey-200 [&>svg]:size-4">
+          <span className="flex text-grey-400 [&_svg]:size-4"><I.Document3 /></span>
+          <select aria-label="Resume to send" value={r?.id ?? ""} disabled={!resumes?.length} onChange={(e) => { change.mutate(e.target.value); toast(`Iris will send ${rname(resumes?.find((x) => x.id === e.target.value))}`); }}
+            className="min-w-0 flex-1 cursor-pointer appearance-none truncate bg-transparent outline-none">
+            {resumes?.map((x) => <option key={x.id} value={x.id}>{rname(x)}{x.isActive ? " (default)" : ""}</option>)}
+          </select>
+          <I.Down className="pointer-events-none absolute right-3 text-grey-500" />
+        </label>
+        <p className="ts-xs text-grey-400">{best ? m.resumeWhy ?? "Closest fit of your resumes" : "Your default. Iris is set to always send it."}</p>
+        {m.resumeGap && (
+          <p className={cn("ts-xs flex items-start gap-1.5 rounded-[8px] px-2.5 py-2 [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0", held(m) ? "bg-orange-50 text-orange-600" : "bg-grey-25 text-grey-600")}>
+            <I.Warning />
+            <span>{m.resumeGap}{held(m) && " Iris won't apply on its own. Apply anyway if you think it fits."}</span>
+          </p>
+        )}
+      </div>
+    </PanelSection>
+  );
+}
+
 function MatchPanel({ m, onClose, onDecide }: { m: Match; onClose: () => void; onDecide: (a: "approve" | "skip" | "undo") => void }) {
-  const icon = { good: <I.CheckFill className="text-green-600" />, warn: <I.Warning className="text-orange-500" />, bad: <I.CloseCircle className="text-red-600" /> };
+  const { held } = useMatchResume();
+  // The icons set their own colour inline, so the colour sits on a wrapper: green check, yellow caution, red cross.
+  const icon = {
+    good: <span className="mt-0.5 flex shrink-0 text-green-600"><I.CheckFill /></span>,
+    warn: <span className="mt-0.5 flex shrink-0 text-yellow-500"><I.Warning /></span>,
+    bad: <span className="mt-0.5 flex shrink-0 text-red-500"><I.CloseCircle /></span>,
+  };
   return (
     <div className="flex flex-col gap-[22px] px-5 py-6">
       <PanelHead logo={<Logo name={m.companyName} url={m.url} />} title={m.title} company={m.companyName} url={m.url} onClose={onClose}>
         <Chip icon={<I.Group />}>{category(m.title)}</Chip>
-        <Chip icon={<I.Location />}>{m.location}</Chip>
+        <Chip icon={<PlaceIcon label={m.location} />}>{m.location}</Chip>
         <Chip icon={<I.Building />}>{ARR[m.arrangement]}</Chip>
       </PanelHead>
       <Rule />
@@ -53,17 +109,19 @@ function MatchPanel({ m, onClose, onDecide }: { m: Match; onClose: () => void; o
         </div>
       </PanelSection>
       <Rule />
+      <MatchResume m={m} />
+      <Rule />
       <PanelSection title="The role"><p className="ts-sm text-grey-500">{m.summary}</p></PanelSection>
       <Rule />
       <PanelSection title="Why Iris picked it">
         <ul className="grid gap-2">
-          {m.reasons.map((r, i) => <li key={i} className="ts-sm flex items-start gap-2 text-grey-500 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0">{icon[r.kind]}{r.text}</li>)}
+          {m.reasons.map((r, i) => <li key={i} className="ts-sm flex items-start gap-2 text-grey-600 [&_svg]:size-4 [&_svg]:shrink-0">{icon[r.kind]}{r.text}</li>)}
         </ul>
       </PanelSection>
       <Rule />
       <div className="flex items-center justify-between gap-3">
         {m.status === "new" ? <>
-          <Btn variant="dark" onClick={() => onDecide("approve")}>Apply</Btn>
+          <Btn variant="dark" onClick={() => onDecide("approve")}>{held(m) ? "Apply anyway" : "Apply"}</Btn>
           <Btn variant="outline" onClick={() => onDecide("skip")}>Skip</Btn>
         </> : <>
           <span className="ts-sm text-grey-500">{m.status === "approved" ? "Sent to Iris to apply" : "Skipped"}</span>
@@ -78,6 +136,7 @@ export default function Matches() {
   const { data, isPending } = useQuery({ queryKey: ["matches"], queryFn: api.matches });
   const auto = useQuery({ queryKey: ["autopilot"], queryFn: api.autopilot });
   const decide = useMatchDecision();
+  const mr = useMatchResume();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<View>("new");
   const [sort, setSort] = useState<Sort>("fit");
@@ -161,11 +220,12 @@ export default function Matches() {
                     : <Btn variant="outline" size="md" onClick={() => setView("new")}>Back to review</Btn>} />
               ) : (
               <div className="overflow-x-auto">
-                <div className="min-w-[900px]">
+                <div className="min-w-[1040px]">
                   <TableHead className={COLS}>
                     <Check header label="Select all" checked={picked.length === rows.length} indeterminate={picked.length > 0 && picked.length < rows.length} onChange={(v) => setPicked(v ? rows.map((r) => r.id) : [])} />
                     <span className="px-3">Company</span><span />
                     <span className="px-3 text-right">Location</span>
+                    <span className="px-3 text-right">Resume</span>
                     <button type="button" onClick={() => setSort("salary")} className={cn("flex items-center justify-end gap-2 px-3", sort === "salary" && "text-grey-900")}>Salary<I.ArrowDown className="size-4" /></button>
                     <button type="button" onClick={() => setSort("fit")} className={cn("flex items-center justify-end gap-2 px-3", sort === "fit" && "text-grey-900")}>Confidence<I.ArrowDown className="size-4" /></button>
                     <span className="px-3 text-right">Actions</span>
@@ -178,10 +238,16 @@ export default function Matches() {
                         className={cn(COLS, "h-[72px] cursor-pointer border-b border-grey-50 px-2 transition-colors hover:bg-grey-25", openId === m.id && "bg-grey-25")}>
                         <Check label={`Select ${m.title}`} checked={sel} onChange={(v) => setPicked((p) => v ? [...p, m.id] : p.filter((x) => x !== m.id))} />
                         <div className="flex min-w-0 items-center gap-3 px-3"><Logo name={m.companyName} url={m.url} /><JobTitle title={m.title} company={m.companyName} /></div>
-                        <span className="grid place-items-center" title={dot ? m.reasons.find((r) => r.kind !== "good")?.text : undefined}>{dot && <Square color={dot} />}</span>
-                        <span className={cn("ts-sm flex min-w-0 items-center justify-end gap-2 px-3 [&_svg]:size-4 [&_svg]:shrink-0", m.location ? "text-grey-800 [&_svg]:text-grey-400" : "text-grey-300")}>
-                          {m.location ? <I.Location /> : <I.MapPinOff />}<span className="truncate">{m.location || "Not specified"}</span>
+                        <span className="grid place-items-center" data-tip={dot ? m.reasons.find((r) => r.kind !== "good")?.text : undefined}>{dot && <Square color={dot} />}</span>
+                        <span className={cn("ts-sm flex min-w-0 items-center justify-end gap-2 px-3 [&>svg]:size-4 [&>svg]:shrink-0", m.location ? "text-grey-800 [&>svg]:text-grey-400" : "text-grey-300")}>
+                          {m.location ? <PlaceIcon label={m.location} /> : <I.MapPinOff />}<span className="truncate">{m.location || "Not specified"}</span>
                         </span>
+                        {(() => { const r = mr.of(m); return (
+                          <span className={cn("ts-sm flex min-w-0 items-center justify-end gap-2 px-3 [&_svg]:size-4 [&_svg]:shrink-0", mr.held(m) ? "text-orange-600" : "text-grey-800")}
+                            data-tip={mr.held(m) ? m.resumeGap : `${rname(r)}: ${mr.best ? m.resumeWhy ?? "closest fit" : "your default"}`}>
+                            <span className={cn("flex", mr.held(m) ? "text-orange-500" : "text-grey-400")}>{mr.held(m) ? <I.Warning /> : <I.Document3 />}</span>
+                            <span className="truncate">{mr.held(m) ? "No resume fits" : rname(r)}</span>
+                          </span>); })()}
                         <span className={cn("ts-sm truncate px-3 text-right tabular-nums", m.salary ? "text-grey-800" : "text-grey-300")}>{m.salary ?? "Not listed"}</span>
                         <span className="px-3"><Confidence fit={m.fit} /></span>
                         <div className="flex items-center justify-end gap-3 pl-3">

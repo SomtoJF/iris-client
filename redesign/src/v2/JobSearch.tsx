@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { api, type DiscoveredJob } from "@/lib/api";
-import { ago, Btn, Check, cn, EmptyState, JobTitle, Logo, Page, Shimmer, TableHead, LinkPill } from "./ui";
-import { Input, Select } from "./form";
+import { ago, Btn, category, Check, cn, EmptyState, JobTitle, Logo, Page, Shimmer, TableHead, LinkPill } from "./ui";
+import { Select } from "./form";
 import * as I from "./icons";
+import { SuggestInput } from "./pickers";
+import { describePlace, JOB_TITLES, PLACES, PlaceIcon, POPULAR_PLACES, POPULAR_TITLES } from "./places";
 
 type Range = "any" | "week" | "month";
 const cutoff = (r: Range) => (r === "any" ? null : new Date(Date.now() - (r === "week" ? 7 : 30) * 864e5).toISOString().slice(0, 10));
@@ -51,8 +53,8 @@ export default function JobSearch() {
     <Page title="Find jobs">
       <div className="flex flex-col gap-3">
         <form onSubmit={run} className="grid gap-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_150px_auto]">
-          <Input icon={<I.Search />} aria-label="Role" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Role, e.g. Product Designer" />
-          <Input icon={<I.Location />} aria-label="Location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Anywhere, or a city" />
+          <SuggestInput leading={<I.Search />} label="Role" value={query} onChange={setQuery} placeholder="Role, e.g. Product Designer" options={JOB_TITLES} popular={POPULAR_TITLES} describe={category} />
+          <SuggestInput leading={<I.Location />} label="Location" value={location} onChange={setLocation} placeholder="Anywhere, a country or a city" options={PLACES} popular={POPULAR_PLACES} icon={(v) => <PlaceIcon label={v} />} describe={describePlace} />
           <Select aria-label="Posted" value={range} onChange={(e) => setRange(e.target.value as Range)}>
             <option value="any">Any time</option><option value="week">Past week</option><option value="month">Past month</option>
           </Select>
@@ -62,7 +64,7 @@ export default function JobSearch() {
           <span className="ts-sm mr-1 inline-flex items-center gap-1.5 text-grey-400 [&_svg]:size-4"><I.History />Recent</span>
           {history.isPending ? [0, 1, 2].map((i) => <Shimmer key={i} className="h-8 w-32" />)
             : history.data?.length ? history.data.slice(0, 5).map((h) => (
-              <button key={h.requestedAt + h.searchQuery} type="button" title={`Searched ${ago(h.requestedAt)}`}
+              <button key={h.requestedAt + h.searchQuery} type="button" data-tip={`Searched ${ago(h.requestedAt)}`}
                 onClick={() => { setQuery(h.searchQuery); setLocation(h.location); run(undefined, h.searchQuery, h.location); }}
                 className="ts-sm inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-grey-100 px-2.5 text-grey-600 transition-colors hover:bg-grey-25 hover:text-grey-900">
                 {h.searchQuery}{h.location && <span className="text-grey-400">· {h.location}</span>}

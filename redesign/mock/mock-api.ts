@@ -167,7 +167,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
   if (key === "POST /jobs/apply") {
     const j = {
-      id: `job_${Date.now()}`, url: body.url, jobTitle: "New role", companyName: new URL(body.url ?? "https://example.com").hostname.replace(/^www\./, ""),
+      id: `job_${Date.now()}`, url: body.url ?? "", jobTitle: body.jobTitle || "New role",
+      companyName: body.companyName || (body.url ? new URL(body.url).hostname.replace(/^www\./, "") : "Unknown company"),
       status: "queued", hasApplicationData: false, appliedUsingExtension: false, responseStatus: "none",
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
@@ -175,7 +176,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     return send(res, 201, { data: j });
   }
   if ((mm = p.match(/^\/jobs\/([^/]+)\/user-action$/))) return send(res, 200, F.userAction);
-  if ((mm = p.match(/^\/jobs\/([^/]+)\/user-action\/submit$/))) return send(res, 200, {});
+  if ((mm = p.match(/^\/jobs\/([^/]+)\/user-action\/submit$/))) {
+    const j = db.jobs.find((x) => x.id === mm![1]); if (j) { j.status = "queued"; j.updatedAt = new Date().toISOString(); } return send(res, 200, {});
+  }
   if ((mm = p.match(/^\/jobs\/([^/]+)\/live-view$/))) return send(res, 200, { data: { url: "about:blank" } });
   if ((mm = p.match(/^\/jobs\/([^/]+)\/application-data$/))) return send(res, 200, { data: F.applicationData });
   if ((mm = p.match(/^\/jobs\/([^/]+)\/(cancel|retry-application)$/))) {
@@ -196,6 +199,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     return send(res, 200, { data: db.autopilot });
   }
   if (key === "GET /matches") return send(res, 200, { data: db.matches });
+  if ((mm = p.match(/^\/matches\/([^/]+)$/)) && m === "PATCH") {
+    const x = db.matches.find((r) => r.id === mm![1]); if (x) Object.assign(x, body); return send(res, 200, { data: x });
+  }
   if ((mm = p.match(/^\/matches\/([^/]+)\/(approve|skip|undo)$/))) {
     const x = db.matches.find((r) => r.id === mm![1]);
     if (!x) return send(res, 404, { error: "not found" });

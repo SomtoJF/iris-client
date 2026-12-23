@@ -11,8 +11,10 @@ import { normalise, validate, type Errors } from "@/components/profile-form";
 import { useResumes } from "@/components/resumes";
 import { api, type Arrangement, type Autopilot, type Profile } from "@/lib/api";
 import { FullScreenLoader, useMe } from "@/lib/session";
-import { ago, AutopilotStrip, Btn, cn, Pill, Shimmer } from "./ui";
-import { Field, Input, Select, TagInput, Toggles } from "./form";
+import { ago, AutopilotStrip, Btn, category, cn, Pill, Shimmer } from "./ui";
+import { Field, Toggles } from "./form";
+import { MoneyInput, SuggestTags } from "./pickers";
+import { describePlace, JOB_TITLES, PLACES, PlaceIcon, POPULAR_PLACES, POPULAR_TITLES } from "./places";
 import { PROFILE_SECTIONS } from "./profile-fields";
 import { Wordmark } from "./Landing";
 import * as I from "./icons";
@@ -28,7 +30,7 @@ function Track({ step }: { step: number }) {
         return (
           <li key={s} aria-current={on ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="h-1 overflow-hidden rounded-full bg-grey-50">
-              <motion.div className="h-full rounded-full bg-purple-400" initial={{ width: done ? "100%" : "0%" }} animate={{ width: done || on ? "100%" : "0%" }} transition={{ duration: 0.7, ease, delay: on ? 0.15 : 0 }} />
+              <motion.div className="h-full origin-left rounded-full bg-purple-400" initial={{ scaleX: done ? 1 : 0 }} animate={{ scaleX: done || on ? 1 : 0 }} transition={{ duration: 0.4, ease, delay: on ? 0.1 : 0 }} />
             </div>
             <span className={cn("ts-xs flex items-center gap-1 truncate", on ? "text-grey-900" : done ? "text-grey-500" : "text-grey-400")}>
               {done && <I.CheckFill className="size-3.5 text-purple-400" />}{s}
@@ -52,7 +54,7 @@ export function OnboardingFrame({ step, title, lead, children, actions }: { step
       </header>
       <main className="mx-auto w-full max-w-[640px] flex-1 px-5 pb-28 pt-8 sm:pt-12">
         <Track step={step} />
-        <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }} className="mt-10">
+        <motion.div key={step} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease }} className="mt-10">
           <h1 className="font-[family-name:var(--font-title)] text-[28px] font-semibold leading-[34px] tracking-[-0.03em] text-grey-900">{title}</h1>
           <p className="ts-sm mt-1.5 max-w-[520px] font-normal text-grey-500">{lead}</p>
           <div className="mt-8">{children}</div>
@@ -237,16 +239,17 @@ function SearchForm() {
       </>}>
       {!t ? <div className="grid gap-4"><Shimmer className="h-[38px]" /><Shimmer className="h-[38px]" /><Shimmer className="h-8 w-60" /></div> : (
         <div className="rise-in flex flex-col gap-5">
-          <Field label="Job titles" hint="Press Enter after each one."><TagInput label="Job titles" value={t.titles} onChange={(v) => setT({ ...t, titles: v })} placeholder="Product Designer" /></Field>
-          <Field label="Locations" hint="Cities, countries, or Remote."><TagInput label="Locations" value={t.locations} onChange={(v) => setT({ ...t, locations: v })} placeholder="Remote, London…" /></Field>
+          <Field label="Job titles" hint="Iris searches for each title and close variants. Pick from the list so the spelling is right.">
+            <SuggestTags label="Job titles" value={t.titles} onChange={(v) => setT({ ...t, titles: v })} placeholder="Start typing a job title" options={JOB_TITLES} popular={POPULAR_TITLES} describe={category} />
+          </Field>
+          <Field label="Locations" hint="A whole country, a city, or Remote.">
+            <SuggestTags label="Locations" value={t.locations} onChange={(v) => setT({ ...t, locations: v })} placeholder="Remote, a country or a city" options={PLACES} popular={POPULAR_PLACES} icon={(v) => <PlaceIcon label={v} />} describe={describePlace} />
+          </Field>
           <Field label="Work arrangement">
             <Toggles value={t.arrangements} onChange={(v) => setT({ ...t, arrangements: v as Arrangement[] })} options={[{ value: "remote", label: "Remote" }, { value: "hybrid", label: "Hybrid" }, { value: "in_office", label: "In office" }]} />
           </Field>
           <Field label="Minimum salary" optional hint="Yearly. Roles that list less are left out.">
-            <div className="flex gap-2">
-              <Select aria-label="Currency" className="w-[96px] shrink-0" value={t.currency} onChange={(e) => setT({ ...t, currency: e.target.value })}>{["USD", "GBP", "EUR", "NGN"].map((c) => <option key={c}>{c}</option>)}</Select>
-              <Input aria-label="Minimum salary" inputMode="numeric" placeholder="80,000" value={t.salaryFloor ? t.salaryFloor.toLocaleString() : ""} onChange={(e) => setT({ ...t, salaryFloor: e.target.value.replace(/\D/g, "") ? +e.target.value.replace(/\D/g, "") : null })} />
-            </div>
+            <MoneyInput currency={t.currency} onCurrency={(c) => setT({ ...t, currency: c })} amount={t.salaryFloor} onAmount={(n) => setT({ ...t, salaryFloor: n })} placeholder="80,000" />
           </Field>
           <AnimatePresence>
             {!!t.titles.length && (

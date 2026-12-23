@@ -10,6 +10,7 @@ import {
   ago, Btn, Check, Chip, cn, dayGroup, EmptyState, Footer, GroupRow, Logo, MAIL, Page, PanelHead, Pill, Rule, Shimmer, SidePanel, Square, Tabs, ToolButton, groupBy, Menu, MenuItem,
 } from "./ui";
 import * as I from "./icons";
+import { Related } from "./related";
 
 type Tab = "all" | "action" | "interviews" | "offers";
 const inTab = (m: MailMessage, t: Tab) =>
@@ -42,6 +43,7 @@ function MailPanel({ m, onClose }: { m: MailMessage; onClose: () => void }) {
       </div>
       {m.effect && !m.wrong && <p className="ts-sm text-grey-500"><span className="text-grey-900">Iris:</span> {m.effect}</p>}
       {m.wrong && <p className="ts-sm text-grey-400">You marked this label as wrong.</p>}
+      <Related jobId={m.jobId} from="mail" exclude={[m.id]} />
       <Rule />
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">

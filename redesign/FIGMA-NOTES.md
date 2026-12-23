@@ -81,7 +81,13 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 - **Menus** use one v2 style (`Menu`, `MenuItem`, `MenuLabel`, `MenuRule` in `ui.tsx`). Reply options show the same coloured square as the table. Status and mail-kind icons take their pill's colour (`TONE_TEXT`). The "Did they reply?" heading is gone. The squares were invisible before because an empty inline span has no size; `Square` is now `inline-block`.
 - **Empty-state illustrations** are 60px.
 - **Overview:** the company logos fan out as in Figma (24px, r8, -16 overlap, 2px white ring, tilted 7° / 0° / -8°). The range select uses the same outline style and the Down chevron as Filter. Two blocks were added under the Autopilot strip, so the page answers "what now?": **Needs you** (up to 3 blocked applications) and **Coming up** (the next 3 interviews). Each row opens that item's panel.
-- **Autopilot:** the purple strip carries the status and the Pause / Turn on button. Approval modes are two selectable cards. Every setting is a row (label and hint on the left, control on the right). Targets are tag inputs and toggle chips. The dark "Unsaved changes" bar is shared (`SaveBar`).
+- **Autopilot** (Figma node 1376:17133, rebuilt 2026-12-10). The page is now:
+  - **Status:** the Avatar Studio Nerd (purple, square glasses, blush, gloss), drawn by the studio's own engine (`src/v2/avatar-engine.ts`, copied from `moniwise-avatar-studio/avatar.js`; edit it there and copy it over). While Autopilot runs it writes on its clipboard (Working); paused, it puts the clipboard away and falls asleep (Asleep), using the studio's "bring" transition. Next to it is the sentence "Autopilot is on. 6 of 15 applications today. Next search in [alarm icon] 1 minute / last ran 6 hours ago" in 20px Open Runde, with the times dark and dotted-underlined, and Pause (or Turn on) on the right. Under reduced motion the avatar holds still.
+  - **Tabs:** Preferences, Exceptions, and Decision & Limits (kept in `?tab=`). Decision & Limits is the one Figma draws. You chose to move the other settings into the two other tabs: Preferences has what to look for and the resume; Exceptions has companies and words to skip. The counts are the number of job titles and the number of exclusions. A new setup opens on Preferences.
+  - **Decision & Limits:** two r24 approval cards with the solar file-check icon (Purple/50 fill when chosen, a check-circle; a Grey/100 border and an empty ring when not). Picking the Max card on Pro opens the upgrade prompt. The daily limit is a Grey/50 track of ten stops (3, 5, 8, 10, 12, 15, 20, 25, 30, 40): a white fill with a grip runs to the chosen stop, later stops are dots, and you can click, drag or use the arrow keys. The value shows on the right as "15 applications/day".
+  - Pausing or resuming keeps unsaved edits; one save bar covers all three tabs. On phones the sentence drops below the avatar.
+  - **Follow-up changes (your notes, 2026-12-10):** the two approval cards sit side by side and stack on phones. Job titles and Locations are chip fields with a suggestion list (`src/v2/pickers.tsx`, lists in `src/v2/places.tsx`). The list forgives typos and says "Did you mean" when the best match isn't what you typed, and the last row always keeps exactly what you typed. Locations can be Remote (globe icon), a whole country or a city, each with its country's flag (`country-flag-icons`). Currency and amount share one field split by a full-height rule, and the currency shows its flag and country. The resume picker has a PDF icon and shows the file name and size underneath.
+- **Applications follow-ups:** a Location column shows "United Kingdom +2" or "Remote +1", and the side panel lists every location. Answers shows every field on the form. Activity is a feed grouped by week, with coloured icons on a line and foldable quoted cards. Links are plain blue underlined text with the arrow, with no fill or border. `locations` on an application is a proposed field that iris-api doesn't have yet.
 - **Answer bank:** unanswered questions first in an orange block (the "Needs attention" colour), then topic tabs, search and a table. Clicking an answer, or "Add answer", opens the right panel, the same one Matches, Applications, Inbox and Schedule use.
 - **Find jobs:** one 38px search row (role, location, posted, Search), recent searches as chips, and results in the shared table with checkboxes, logos and a row Apply.
 - **Analytics:** the Overview stat card; bars that reuse the reply squares and status colours; a By role table.
@@ -171,6 +177,24 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 - Hover previews on calendar logos; drag interviews to reschedule
 - Mobile: a 393-wide pass like the NextLynx mobile rules
 
+### Not in the Figma: fixes from the design-video audit
+
+Taken from three talks (Linear's craft, hardware feel, "vibe-coded" UI) and the apple-design / emil-design-eng skills.
+- **Tooltips** (`tooltip.tsx`): one layer for the app. Any element with `data-tip` (and `data-tip-kbd` for a shortcut)
+  gets it. The first waits 0.5s; the next one shows at once with no animation. Replaces every native `title`.
+- **Menus**: `useMenuKeys` in `src/ui/index.tsx`. Opening focuses the first (or checked) item; arrows, Home/End,
+  Escape (focus back to the button), Tab closes. Used by `Menu` and the account menu.
+- **Pickers**: a ticked row stays where it is while the list is open, so a slip is one click to undo; the order
+  refreshes next time it opens. Onboarding's search step and Find jobs (`SuggestInput`) use the same pickers.
+- **Account menu**: your progress ("6 of 15 applications today", or the free allowance) replaces your own email,
+  and an Autopilot switch pauses it from anywhere.
+- **Links between things** (`related.tsx`): application, emails and interviews share `jobId`. Each side panel has
+  a Related list; the interview's "Found in" links to the email that booked it. Hovering a company name anywhere
+  (mouse only) opens a card with your applications, next interview and latest email there.
+- **Preload**: hovering a sidebar link fetches that page's data (cached 30s), so it opens on content.
+- **Matches**: location shows the globe / flag like everywhere else.
+- **Corners**: Figma 60% corner smoothing on every rounded box (not pills or circles) where `corner-shape` is supported: each radius is scaled 1.6x with `superellipse(1.78)`, which keeps the corner tip where a round corner puts it and lengthens the curve the way Figma does. Rules and the list of radii are in `src/index.css`; logos, the tooltip, the company hover card and toasts are included.
+
 ---
 
 ## 4. Files
@@ -183,9 +207,24 @@ Code: `src/v2/`. This folder ships only the **Suggested** build (the paid produc
 - `src/v2/Autopilot.tsx`, `Answers.tsx`, `JobSearch.tsx`, `Analytics.tsx`, `Settings.tsx`, `Feedback.tsx`
 - `src/v2/form.tsx`: shared form pieces
 - `src/v2/Landing.tsx`: landing and pricing pages
+- `src/v2/avatar.tsx`, `src/v2/avatar-engine.ts`: the Autopilot avatar (Avatar Studio engine)
+- `src/v2/tooltip.tsx`: the app's tooltip layer (`data-tip`)
+- `src/v2/apply.tsx`: the "Add a role" dialog (link or pasted description)
+- `src/v2/related.tsx`: Related list, company hover card, `useRelated`
+- `src/v2/pickers.tsx`, `src/v2/places.tsx`: suggestion chips, money field, resume picker; titles, places, currencies, typo matching
 - `src/v2/screens.tsx`: the real app pages on the landing, with the demo account's data in their own query client
 - `src/v2/Auth.tsx`, `src/v2/Onboarding.tsx`: sign up, log in, and the three onboarding steps
 - `src/v2/charts.tsx`: PairBars, WeekLine (Liveline), Columns (Overview bars), Tip, Legend
 - `src/v2/profile-fields.tsx`: the application profile sections (onboarding and Settings → Profile)
 - `src/App.tsx`: `ByBuild` routing, `/schedule`, and `/interviews` → `/schedule` in Suggested
 - `src/lib/api.ts`, `mock/mock-api.ts`: delete routes for mail and cover letters
+
+### Not in the Figma: resume picking, Add a role, sidebar badges
+
+- **Settings → Resumes → "Picking a resume"**: two switches, *Pick the best resume for each role* and *Don't apply if my resume doesn't fit the role*. They're stored on Autopilot (`pickBestResume`, `skipOnResumeGap`, proposed fields) but apply to roles you add yourself too. The first is disabled when you have only one resume.
+- **Matches**: a Resume column, plus a Resume section in the panel where you can change which resume is sent (`PATCH /matches/:id`, proposed). Each match has `resumeId`, `resumeWhy` and an optional `resumeGap`. With the second switch on, a match that has a gap shows "No resume fits" in orange and the panel button reads "Apply anyway".
+- **Add a role** (`src/v2/apply.tsx`, opened by every page's Apply button): *Paste a link* or *Paste the description* (title, company, description, optional link). Pasting a description into the link field moves it across and switches modes. A role with no link is tracked, and Iris prepares the resume and answers for you to send (proposed behaviour). `POST /jobs/apply` now also takes `jobTitle`, `companyName` and `jobDescription`.
+- **Sidebar badges**: red pills for things Iris is waiting on you for (blocked applications, unanswered Answer bank questions, emails that need a reply); grey counts for things that are only new (matches to review, unread email). The collapsed rail shows a dot, with the reason in its tooltip.
+- **One panel, no stacking**: when an application needs you, its questions are answered inside its own side panel (with "Also save to my Answer bank", on by default). The old sheet that opened on top and repeated the title and status is gone. Anything too big for the panel links to its own page.
+- **Panels sit beside the page from 1280px wide** (was 1536px); below that they float over it. The Schedule calendar can shrink to 620px so the whole week still fits next to a panel.
+- **Chips** (Figma node 1384:18117, Autopilot Preferences): every pick-one or pick-many choice uses `chip()` in `form.tsx`: Purple/400 with white text when on, Grey/50 with Grey/600 when off, no border or check. Used by Work arrangement, Seniority, Posted within (was tabs), the profile's Yes/No questions (was a segmented control) and the questions in an application's panel.
