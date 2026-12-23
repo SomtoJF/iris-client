@@ -76,3 +76,21 @@
 @media (prefers-reduced-motion: reduce) {
   .iris-redesign .skeleton { animation: none; }
 }
+
+.iris-auth ::selection {
+  background: var(--color-purple-50);
+  color: inherit;
+}
+
+@supports (corner-shape: squircle) {
+  .iris-auth [class*="rounded-"]:not(.rounded-full),
+  .iris-auth [style*="border-radius"] {
+    corner-shape: superellipse(1.78);
+  }
+
+  .iris-auth .rounded-\[6px\] { border-radius: 9.6px; }
+  .iris-auth .rounded-\[8px\] { border-radius: 12.8px; }
+  .iris-auth .rounded-\[10px\] { border-radius: 16px; }
+  .iris-auth .rounded-\[16px\] { border-radius: 25.6px; }
+  .iris-auth .rounded-\[24px\] { border-radius: 38.4px; }
+}

@@ -55,7 +55,10 @@ interface CountryDropdownProps {
   className?: string;
   popoverClassName?: string;
   icon?: React.ReactNode;
+  id?: string;
   "aria-label"?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }
 
 const CountryDropdownComponent = (

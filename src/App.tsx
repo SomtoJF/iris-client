@@ -21,6 +21,7 @@ import ApplicationsPage from "./pages/applications/page";
 import { ProtectedLayout } from "./layout/ProtectedLayout";
 import { AuthLayout } from "./layout/AuthLayout";
 import ResumeOnboardingPage from "./pages/onboarding/resume/page";
+import { OnboardingLayout } from "./pages/onboarding/onboarding-layout";
 import ApplicationOnboardingPage from "./pages/onboarding/application/page";
 import SettingsLayout from "./layout/SettingsLayout";
 import ApplicationProfile from "./pages/settings/application-profile/ApplicationProfile";
@@ -84,14 +85,10 @@ function App() {
                 <Route path="/signup" element={<Signup />} />
               </Route>
 
-              <Route
-                path="/onboarding/resume"
-                element={<ResumeOnboardingPage />}
-              />
-              <Route
-                path="/onboarding/application"
-                element={<ApplicationOnboardingPage />}
-              />
+              <Route element={<OnboardingLayout />}>
+                <Route path="/onboarding/resume" element={<ResumeOnboardingPage />} />
+                <Route path="/onboarding/application" element={<ApplicationOnboardingPage />} />
+              </Route>
 
               <Route element={<ProtectedLayout />}>
                 <Route element={<DashboardLayout />}>

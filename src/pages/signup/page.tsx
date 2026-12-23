@@ -1,39 +1,27 @@
-import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useRef } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useNavigate, Link } from "react-router";
-import { signup, signupSchema } from "@/services/auth";
-import { usePageTitle } from "@/hooks/page-title";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldError, FieldTitle } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import type z from "zod";
-import { submitTrackedForm, trackAuthForm } from "@/lib/ferno";
+import { AuthInput, AuthLegal, AuthLink, AuthPassword, AuthSubmit, AuthTitle, AuthTrackingBridge } from "@/components/auth/auth-form";
+import { FieldGroup } from "@/components/ui/field";
+import { usePageTitle } from "@/hooks/page-title";
+import { submitTrackedForm } from "@/lib/ferno";
+import { signup, signupSchema } from "@/services/auth";
 
 type SignupFormData = z.infer<typeof signupSchema>;
 
 export default function Signup() {
   usePageTitle("Create Account");
   const navigate = useNavigate();
-  const [isLoading, setIsLoading] = useState(false);
   const fernoFormRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (fernoFormRef.current) trackAuthForm(fernoFormRef.current, "signed_up");
-  }, []);
-
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<SignupFormData>({
+  const { control, register, handleSubmit, formState: { errors, isSubmitting } } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
   });
+  const password = useWatch({ control, name: "password", defaultValue: "" });
 
-  const onSubmit = async (data: SignupFormData) => {
-    setIsLoading(true);
+  async function onSubmit(data: SignupFormData) {
     if (fernoFormRef.current) submitTrackedForm(fernoFormRef.current);
     try {
       await signup(data);
@@ -41,112 +29,31 @@ export default function Signup() {
       navigate("/login");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to signup");
-    } finally {
-      setIsLoading(false);
     }
-  };
+  }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <form
-        ref={fernoFormRef}
-        action="/__ferno-form-bridge"
-        method="post"
-        target="ferno-signup-bridge"
-        className="hidden"
-        aria-hidden="true"
-      />
-      <iframe name="ferno-signup-bridge" title="" className="hidden" />
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-center text-2xl">
-            {" "}
-            <h1 className="scroll-m-20 text-2xl font-extrabold tracking-tight text-balance">
-              Sign Up
-            </h1>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <Field data-invalid={!!errors.firstName}>
-              <FieldTitle>First Name</FieldTitle>
-              <Input
-                type="text"
-                placeholder="John"
-                {...register("firstName")}
-                aria-invalid={!!errors.firstName}
-              />
-              <FieldError errors={errors.firstName ? [errors.firstName] : []} />
-            </Field>
-
-            <Field data-invalid={!!errors.lastName}>
-              <FieldTitle>Last Name</FieldTitle>
-              <Input
-                type="text"
-                placeholder="Doe"
-                {...register("lastName")}
-                aria-invalid={!!errors.lastName}
-              />
-              <FieldError errors={errors.lastName ? [errors.lastName] : []} />
-            </Field>
-
-            <Field data-invalid={!!errors.email}>
-              <FieldTitle>Email</FieldTitle>
-              <Input
-                type="email"
-                placeholder="you@example.com"
-                {...register("email")}
-                aria-invalid={!!errors.email}
-              />
-              <FieldError errors={errors.email ? [errors.email] : []} />
-            </Field>
-
-            <Field data-invalid={!!errors.password}>
-              <FieldTitle>Password</FieldTitle>
-              <Input
-                type="password"
-                placeholder="Enter your password"
-                {...register("password")}
-                aria-invalid={!!errors.password}
-              />
-              <FieldError errors={errors.password ? [errors.password] : []} />
-            </Field>
-
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? "Creating account..." : "Sign Up"}
-            </Button>
-
-            <div className="text-center text-sm text-muted-foreground">
-              Already have an account?{" "}
-              <Link to="/login" className="text-primary hover:underline">
-                Login
-              </Link>
-            </div>
-
-            <p className="text-center text-xs text-muted-foreground">
-              By creating an account, you agree to our{" "}
-              <a
-                href="https://applywithiris.com/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary hover:underline"
-              >
-                Terms of Use
-              </a>{" "}
-              and{" "}
-              <a
-                href="https://applywithiris.com/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary hover:underline"
-              >
-                Privacy Policy
-              </a>
-              .
-            </p>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <>
+      <AuthTrackingBridge formRef={fernoFormRef} event="signed_up" />
+      <AuthTitle lead="Two minutes of setup, then Iris does the applying.">Create your account</AuthTitle>
+      <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
+        <FieldGroup className="gap-4">
+          <FieldGroup className="grid grid-cols-2 !gap-3">
+            <AuthInput id="first-name" label="First name" autoComplete="given-name" autoFocus error={errors.firstName?.message} {...register("firstName")} />
+            <AuthInput id="last-name" label="Last name" autoComplete="family-name" error={errors.lastName?.message} {...register("lastName")} />
+          </FieldGroup>
+          <AuthInput id="email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
+          <AuthPassword
+            autoComplete="new-password"
+            error={errors.password?.message}
+            lengthIsValid={signupSchema.shape.password.safeParse(password).success}
+            {...register("password")}
+          />
+          <AuthSubmit busy={isSubmitting} label="Create account" busyLabel="Creating your account" arrow />
+          <AuthLegal>By creating an account you agree to the</AuthLegal>
+        </FieldGroup>
+      </form>
+      <p className="ts-sm mt-8 font-normal text-grey-500">Already have an account? <AuthLink to="/login">Log in</AuthLink></p>
+    </>
   );
 }
