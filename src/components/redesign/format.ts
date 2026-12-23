@@ -1,4 +1,13 @@
-export const hostOf = (url?: string | null) => { if (!url) return null; try { return new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, ""); } catch { return null; } };
+export const hostOf = (url?: string | null) => {
+  if (!url) return null;
+  try {
+    return new URL(
+      url.startsWith("http") ? url : `https://${url}`,
+    ).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+};
 
 export function formatFileSize(bytes: number) {
   return bytes > 1e6
@@ -45,7 +54,8 @@ export function category(title: string) {
     )
   )
     return "Operations";
-  if (/engineer|developer|frontend|backend|software/.test(t)) return "Engineering";
+  if (/engineer|developer|frontend|backend|software/.test(t))
+    return "Engineering";
   if (/research/.test(t)) return "Research";
   if (/product manager|pm\b/.test(t)) return "Product";
   if (/data|analyst/.test(t)) return "Data";
