@@ -11,6 +11,7 @@ import {
   Btn, Chip, cn, Detail, EmptyState, IconBtn, interviewFormat, JobTitle, Logo, Page, PanelHead, PanelSection, Pill, Rule, Shimmer, SidePanel, Square, Tabs, TableHead, ViewSwitch, Menu, MenuItem, LinkPill, 
 } from "./ui";
 import * as I from "./icons";
+import { Related, useRelated } from "./related";
 
 type Tab = "all" | "upcoming" | "past";
 type Layout = "calendar" | "list";
@@ -38,6 +39,9 @@ function InterviewPanel({ iv, onClose }: { iv: Interview; onClose: () => void })
   const del = useMutation({ mutationFn: () => api.deleteInterview(iv.id), onSuccess: () => { qc.invalidateQueries({ queryKey: ["interviews"] }); toast("Interview removed"); onClose(); } });
   const f = interviewFormat(iv);
   const past = !upcoming(iv);
+  // The email that booked it: the newest interview email from the same application, else the newest one.
+  const { mails } = useRelated({ jobId: iv.jobId });
+  const invite = mails.find((m) => m.kind === "interview") ?? mails[0];
   return (
     <div className="flex flex-col gap-8 px-5 py-6">
       <PanelHead logo={<Logo name={iv.companyName} url={iv.url} />} title={iv.stage} company={iv.companyName} url={iv.url} onClose={onClose}>
@@ -65,9 +69,14 @@ function InterviewPanel({ iv, onClose }: { iv: Interview; onClose: () => void })
               </Menu>
             </Detail>
           )}
-          <Detail icon={<I.Inbox />} label="Found in"><span className="text-grey-300">{iv.source === "inbox" ? "Your inbox" : "Added by you"}</span></Detail>
+          <Detail icon={<I.Inbox />} label="Found in">
+            {iv.source === "inbox" && invite
+              ? <Link to={`/inbox?id=${invite.id}`} className="block min-w-0 truncate text-grey-800 underline decoration-grey-300 decoration-dotted decoration-[1.5px] underline-offset-[5px] hover:decoration-grey-900">{invite.subject}</Link>
+              : <span className="text-grey-300">{iv.source === "inbox" ? "Your inbox" : "Added by you"}</span>}
+          </Detail>
         </div>
       </PanelSection>
+      <Related jobId={iv.jobId} from="interview" exclude={[iv.id, invite?.id ?? ""]} />
       <Rule />
       {prep.isPending ? <Shimmer className="h-40" /> : prep.data && <>
         <PanelSection title="About the role"><p className="ts-sm text-grey-500">{prep.data.about}</p></PanelSection>
@@ -93,7 +102,7 @@ function Month({ month, items, openId, onOpen }: { month: Date; items: Interview
   const weeks = Math.ceil((((first.getDay() + 6) % 7) + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7);
   const today = new Date();
   return (
-    <div className="overflow-x-auto"><div className="min-w-[760px] overflow-hidden rounded-[10px] border border-grey-50">
+    <div className="overflow-x-auto"><div className="min-w-[620px] overflow-hidden rounded-[10px] border border-grey-50">
       <div className="ts-sm grid grid-cols-7 bg-grey-50 text-grey-500">{DAYS.map((d) => <div key={d} className="flex h-11 items-center px-3">{d}</div>)}</div>
       <div className="grid grid-cols-7">
         {Array.from({ length: weeks * 7 }, (_, i) => {
@@ -109,7 +118,7 @@ function Month({ month, items, openId, onOpen }: { month: Date; items: Interview
               {!!day.length && (
                 <div className="flex flex-wrap gap-1">
                   {day.slice(0, 3).map((iv) => (
-                    <button key={iv.id} type="button" onClick={() => onOpen(iv.id)} title={`${time(iv.startsAt)} · ${iv.stage} · ${iv.companyName}`}
+                    <button key={iv.id} type="button" onClick={() => onOpen(iv.id)} data-tip={`${time(iv.startsAt)} · ${iv.stage} · ${iv.companyName}`}
                       className={cn("rounded-[9px] transition-transform hover:-translate-y-px", openId === iv.id && "ring-2 ring-purple-300 ring-offset-1")}>
                       <Logo name={iv.companyName} url={iv.url} />
                     </button>

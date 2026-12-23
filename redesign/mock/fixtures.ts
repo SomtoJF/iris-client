@@ -80,6 +80,24 @@ const apps: Array<[string, string, Status, Resp, number, Partial<Record<string, 
   ["Lead Product Designer", "Kuda", "applied", "interviewing", 7, { hasApplicationData: true }],
 ];
 
+const LOCATIONS: Record<string, string[]> = {
+  Linear: ["Remote"],
+  Notion: ["San Francisco, United States", "New York, United States", "Remote"],
+  Vercel: ["Remote", "London, United Kingdom"],
+  Stripe: ["London, United Kingdom", "Dublin, Ireland", "Remote"],
+  Figma: ["London, United Kingdom"],
+  Paystack: ["Lagos, Nigeria"],
+  Flutterwave: ["Lagos, Nigeria", "Remote"],
+  Airbnb: ["Remote"],
+  Monzo: ["London, United Kingdom", "Manchester, United Kingdom", "Edinburgh, United Kingdom"],
+  Canva: ["Sydney, Australia", "London, United Kingdom"],
+  Spotify: ["Stockholm, Sweden", "London, United Kingdom"],
+  Revolut: ["London, United Kingdom"],
+  Duolingo: ["Remote", "New York, United States"],
+  GitHub: ["Remote"],
+  Kuda: ["Lagos, Nigeria", "London, United Kingdom"],
+};
+
 export const jobApplications = apps.map(([jobTitle, companyName, status, responseStatus, age, extra], i) => ({
   id: `job_${String(i + 1).padStart(2, "0")}`,
   url: jobUrl(companyName, 4810 + i),
@@ -92,6 +110,8 @@ export const jobApplications = apps.map(([jobTitle, companyName, status, respons
   appliedAt: status === "applied" ? daysAgo(age, 2) : undefined,
   createdAt: daysAgo(age, 4),
   updatedAt: daysAgo(age),
+  // Proposed: where the role is based, from the posting. Not in iris-api yet.
+  locations: LOCATIONS[companyName] ?? ["Remote"],
   ...extra,
 }));
 
@@ -258,11 +278,26 @@ export const costRecords = jobApplications.slice(0, 10).map((j, i) => ({
 }));
 
 export const applicationData = {
+  // Every field on the form, in the order it asked, so you can see exactly what was sent.
   questions: [
-    { question: "Why do you want to work here?", answer: "I admire the team's focus on craft and I've used the product daily for three years.", is_optional: false },
+    { question: "First name", answer: "Ada", is_optional: false },
+    { question: "Last name", answer: "Okafor", is_optional: false },
+    { question: "Email", answer: "ada.okafor@example.com", is_optional: false },
+    { question: "Phone", answer: "+44 7700 900123", is_optional: false },
+    { question: "Where are you based?", answer: "London, United Kingdom", is_optional: false },
+    { question: "LinkedIn profile", answer: "linkedin.com/in/adaokafor", is_optional: true },
+    { question: "Portfolio or website", answer: "adaokafor.design", is_optional: false },
+    { question: "Resume", answer: "ada-okafor-product-design.pdf", is_optional: false },
+    { question: "Current company", answer: "Moniepoint", is_optional: true },
     { question: "Are you authorized to work in the UK?", answer: "No, I would need visa sponsorship.", is_optional: false },
+    { question: "Will you now or in the future require sponsorship?", answer: "Yes", is_optional: false },
+    { question: "Notice period", answer: "4 weeks", is_optional: false },
     { question: "Expected salary", answer: "USD 110,000", is_optional: true },
+    { question: "Why do you want to work here?", answer: "I admire the team's focus on craft and I've used the product daily for three years.", is_optional: false },
+    { question: "Tell us about a project you're proud of.", answer: "I led the redesign of a payments dashboard used by 40,000 merchants. We cut support tickets by 32% in the first quarter by rebuilding the reconciliation flow around what merchants actually checked each morning.", is_optional: false },
     { question: "How did you hear about us?", answer: "LinkedIn", is_optional: true },
+    { question: "Pronouns", answer: "", is_optional: true },
+    { question: "Gender", answer: "Prefer not to say", is_optional: true },
   ],
   cover_letter: letterBody("Stripe", "Senior Product Designer"),
   resume: { id: "res_01", displayName: "Product Design — 2026", fileName: "ada-okafor-product-design.pdf", fileSize: 184_320 },
@@ -292,9 +327,11 @@ export const autopilot = {
   nextRunAt: new Date(now + 2 * 36e5).toISOString(),
   lastRunAt: daysAgo(0, 1),
   resumeId: "res_01",
+  pickBestResume: true,
+  skipOnResumeGap: true,
   targets: {
     titles: ["Product Designer", "Senior Product Designer", "UX Designer"],
-    locations: ["Remote", "London, UK", "Lagos, Nigeria"],
+    locations: ["Remote", "London, United Kingdom", "Lagos, Nigeria"],
     arrangements: ["remote", "hybrid"],
     seniority: ["mid", "senior"],
     salaryFloor: 90000,
@@ -306,16 +343,25 @@ export const autopilot = {
   },
 };
 export const emptyAutopilot = {
-  ...autopilot, enabled: false, todayCount: 0, lastRunAt: null, nextRunAt: null, resumeId: null,
+  ...autopilot, enabled: false, todayCount: 0, lastRunAt: null, nextRunAt: null, resumeId: null, pickBestResume: true, skipOnResumeGap: false,
   targets: { titles: [], locations: [], arrangements: [], seniority: [], salaryFloor: null, currency: "USD", postedWithinDays: 14, needsSponsorship: false, excludeCompanies: [], excludeKeywords: [] },
 };
 
 type Reason = { kind: "good" | "warn" | "bad"; text: string };
+/** Which resume Iris would send for each match, and why. Companies not listed get the default. */
+const RESUME_PICK: Record<string, { resumeId: string | null; resumeWhy?: string; resumeGap?: string }> = {
+  Raycast: { resumeId: "res_01", resumeWhy: "Leads with prototyping and design systems, the two things this role asks for first" },
+  Wise: { resumeId: "res_01", resumeWhy: "Puts your payments work at the top" },
+  Moniepoint: { resumeId: "res_02", resumeWhy: "The role is research-heavy; this version leads with your research work" },
+  Andela: { resumeId: "res_02", resumeWhy: "Matches the user-research focus in the posting" },
+  "Chipper Cash": { resumeId: "res_01", resumeWhy: "Closest fit, but still short of what's asked", resumeGap: "Asks for 2+ years managing designers. None of your resumes mention people management." },
+};
 const m = (title: string, company: string, fit: number, location: string, arrangement: string, salary: string | null, d: number, reasons: Reason[], summary: string) => ({
   id: `mt_${company.toLowerCase().replace(/\W+/g, "")}`,
   title, companyName: company, url: jobUrl(company, title.toLowerCase().replace(/\W+/g, "-")),
   location, arrangement, salary, postedAt: daysAgo(d, 3), fit, reasons, summary, status: "new" as "new" | "approved" | "skipped",
   foundAt: daysAgo(0, d + 1),
+  ...(RESUME_PICK[company] ?? { resumeId: "res_01", resumeWhy: "Your default; it covers the product work this role asks for" }),
 });
 export const matches = [
   m("Product Designer", "Raycast", 94, "Remote (Europe)", "remote", "€95k – €120k", 0,

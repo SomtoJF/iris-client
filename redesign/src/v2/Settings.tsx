@@ -117,7 +117,8 @@ export function ResumeSettings() {
   };
   const add = <Btn variant="outline" size="md" disabled={upload.isPending} onClick={() => file.current?.click()}>{upload.isPending ? <I.Loading className="animate-spin" /> : <I.Add />}Upload resume</Btn>;
   return (
-    <Section title="Resumes" lead="Keep a few versions for different kinds of roles. The default is used unless you pick another when applying.">
+    <div className="flex flex-col gap-10">
+    <Section title="Resumes" lead="Keep a few versions for different kinds of roles. Iris sends the default unless it's set to pick the best one below.">
       <input ref={file} type="file" hidden accept=".pdf,.doc,.docx" onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
       {isPending ? <div className="grid gap-2"><Shimmer className="h-11" /><Shimmer className="h-[64px]" /></div>
         : !data?.length ? <EmptyState art="deliver" title="No resumes yet" body="Iris needs at least one to apply. PDF, DOC or DOCX, up to 2 MB." action={add} />
@@ -128,6 +129,41 @@ export function ResumeSettings() {
           </div></div>
           <div>{add}</div>
         </>}
+    </Section>
+    <ResumeRules many={(data?.length ?? 0) > 1} />
+    </div>
+  );
+}
+
+/** Not in the Figma: two rules for which resume goes out. Stored with Autopilot, but they apply to every application. */
+function ResumeRules({ many }: { many: boolean }) {
+  const qc = useQueryClient();
+  const { data: a } = useQuery({ queryKey: ["autopilot"], queryFn: api.autopilot });
+  const patch = useMutation({
+    mutationFn: api.patchAutopilot,
+    onMutate: (b) => qc.setQueryData(["autopilot"], (old: typeof a) => old && { ...old, ...b }),
+    onSettled: () => { qc.invalidateQueries({ queryKey: ["autopilot"] }); qc.invalidateQueries({ queryKey: ["matches"] }); },
+  });
+  const rule = (label: string, hint: string, on: boolean, set: (v: boolean) => void, disabled?: boolean) => (
+    <div className="flex items-start justify-between gap-6">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="ts-sm text-grey-900">{label}</span>
+        <span className="ts-xs text-grey-400">{hint}</span>
+      </div>
+      <Switch checked={on} onChange={set} label={label} disabled={disabled} />
+    </div>
+  );
+  return (
+    <Section title="Picking a resume" lead="How Iris chooses what to send. Applies to Autopilot and to roles you add yourself.">
+      {!a ? <Shimmer className="h-[96px]" /> : <>
+        {rule("Pick the best resume for each role",
+          many ? "Iris compares each posting with your resumes and sends the closest fit. You can still change it on any match."
+            : "Upload a second resume to use this. With one, Iris always sends it.",
+          a.pickBestResume && many, (v) => patch.mutate({ pickBestResume: v }), !many)}
+        {rule("Don't apply if my resume doesn't fit the role",
+          "When a role asks for experience none of your resumes show, Iris holds it in Matches and tells you what's missing, instead of sending it anyway.",
+          a.skipOnResumeGap, (v) => patch.mutate({ skipOnResumeGap: v }))}
+      </>}
     </Section>
   );
 }
@@ -286,13 +322,13 @@ function Connection({ icon, name, about, connected, detail, busy, onConnect, onD
   onConnect: () => void; onDisconnect: () => void; locked?: string; extra?: ReactNode;
 }) {
   return (
-    <motion.div layout transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }} className="flex flex-col gap-4 border-b border-grey-50 py-4 last:border-0 sm:flex-row sm:items-start">
+    <motion.div layout transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="flex flex-col gap-4 border-b border-grey-50 py-4 last:border-0 sm:flex-row sm:items-start">
       <div className="flex min-w-0 flex-1 gap-3">
         <motion.div layout="position" className="relative self-start">
           <Tile>{icon}</Tile>
           <AnimatePresence>
             {connected && (
-              <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: "spring", stiffness: 600, damping: 26 }}
+              <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                 className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full bg-green-600 text-white ring-2 ring-white [&_svg]:size-2.5"><I.CheckFill /></motion.span>
             )}
           </AnimatePresence>
@@ -304,7 +340,7 @@ function Connection({ icon, name, about, connected, detail, busy, onConnect, onD
           </AnimatePresence>
           <AnimatePresence initial={false}>
             {connected && extra && (
-              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
                 <div className="pt-3">{extra}</div>
               </motion.div>
             )}
@@ -313,9 +349,9 @@ function Connection({ icon, name, about, connected, detail, busy, onConnect, onD
       </div>
       <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
         {connected ? <Disconnect busy={busy} onConfirm={onDisconnect} />
-          : <Btn variant="outline" disabled={busy || !!locked} title={locked} onClick={onConnect} className="min-w-[104px]">
+          : <span data-tip={locked} className="inline-flex"><Btn variant="outline" disabled={busy || !!locked} onClick={onConnect} className="min-w-[104px]">
               {busy && <I.Loading className="animate-spin" />}<TextMorph>{busy ? "Connecting" : "Connect"}</TextMorph>
-            </Btn>}
+            </Btn></span>}
       </div>
     </motion.div>
   );

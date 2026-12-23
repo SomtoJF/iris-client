@@ -3,8 +3,9 @@
 import { MailArt, type ArtName } from "./art";
 import { AnimatePresence, motion } from "motion/react";
 import { TextMorph } from "torph/react";
-import { forwardRef, useId, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { forwardRef, useId, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
 import { logoSrc } from "@/lib/logo";
+import { CompanyName } from "./related";
 import { companyTint } from "@/lib/format";
 import { cn, Menu as BaseMenu } from "@/ui";
 import type { AppStatus, MailKind, ResponseStatus } from "@/lib/api";
@@ -54,7 +55,7 @@ export const Btn = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButton
 /** 38px square toolbar button with a 20px icon (the search button beside the tabs). */
 export function ToolButton({ label, active, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; active?: boolean }) {
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={active} {...rest}
+    <button type="button" aria-label={label} data-tip={label} aria-pressed={active} {...rest}
       className={cn("grid size-[38px] shrink-0 place-items-center rounded-[10px] border border-grey-100 text-grey-900 transition-colors hover:bg-grey-25 [&_svg]:size-5", active && "bg-grey-50", className)}>
       {children}
     </button>
@@ -71,9 +72,9 @@ export function SearchBox({ value, onChange, placeholder, always }: { value: str
     </label>
   );
 }
-export function IconBtn({ label, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+export function IconBtn({ label, kbd, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; kbd?: string }) {
   return (
-    <button type="button" aria-label={label} title={label} {...rest}
+    <button type="button" aria-label={label} data-tip={label} data-tip-kbd={kbd} {...rest}
       className={cn("grid size-[26px] shrink-0 place-items-center rounded-[8px] text-grey-400 transition-colors hover:bg-grey-50 hover:text-grey-900 [&_svg]:size-4", className)}>
       {children}
     </button>
@@ -115,7 +116,7 @@ export function ViewSwitch<T extends string>({ value, onChange, options }: { val
   return (
     <div className="flex h-[38px] shrink-0 items-center gap-px rounded-[10px] border border-grey-100 p-px">
       {options.map((o) => (
-        <button key={o.value} type="button" aria-label={o.label} title={o.label} aria-pressed={value === o.value} onClick={() => onChange(o.value)}
+        <button key={o.value} type="button" aria-label={o.label} data-tip={o.label} aria-pressed={value === o.value} onClick={() => onChange(o.value)}
           className={cn("grid size-[34px] place-items-center rounded-[9px] text-grey-900 transition-colors [&_svg]:size-[18px]", value === o.value ? "bg-grey-50" : "text-grey-500 hover:text-grey-900")}>
           {o.icon}
         </button>
@@ -143,7 +144,7 @@ export function Logo({ name, url, size = 32 }: { name: string; url?: string; siz
   const src = logoSrc(url, name);
   const [failed, setFailed] = useState(false);
   const t = companyTint(name);
-  const r = size === 20 ? 5 : 8;
+  const r = `calc(${size === 20 ? 5 : 8}px * var(--smooth, 1))`; // scaled for corner smoothing, see index.css
   if (src && !failed) {
     return <img src={src} alt="" aria-hidden loading="lazy" onError={() => setFailed(true)} draggable={false}
       className="shrink-0 bg-white object-cover" style={{ width: size, height: size, borderRadius: r }} />;
@@ -151,15 +152,15 @@ export function Logo({ name, url, size = 32 }: { name: string; url?: string; siz
   return <span aria-hidden className="grid shrink-0 place-items-center font-semibold" style={{ width: size, height: size, borderRadius: r, background: t.bg, color: t.fg, fontSize: size * 0.42 }}>{name.slice(0, 1).toUpperCase()}</span>;
 }
 
-/** Figma node 1326:7242, the link style: Light Blue/50 fill, 0.6px Light Blue/100 border, r6, 2/2/2/6 padding,
- *  Light Blue/600 text with a dotted Light Blue/400 underline, then a 16px arrow-right-up. Every external link uses it. */
+/** The external link style: Light Blue/600 text with a soft underline that darkens on hover, then a 16px
+ *  arrow-right-up. No fill or border (changed from Figma node 1326:7242 at your request). Every external link uses it. */
 export const hostOf = (url?: string | null) => { if (!url) return null; try { return new URL(url.startsWith("http") ? url : `https://${url}`).hostname.replace(/^www\./, ""); } catch { return null; } };
 export function LinkPill({ href, children, className }: { href: string; children?: ReactNode; className?: string }) {
   const url = href.startsWith("http") || href.startsWith("mailto:") ? href : `https://${href}`;
   return (
     <a href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
-      className={cn("ts-sm group/link inline-flex h-6 min-w-0 max-w-full shrink-0 items-center gap-0.5 rounded-[6px] border-[0.6px] border-sky-100 bg-sky-50 py-0.5 pl-1.5 pr-0.5 text-sky-600 transition-colors hover:border-sky-400/50", className)}>
-      <span className="truncate underline decoration-sky-400 decoration-dotted decoration-[1.4px] underline-offset-[3px] group-hover/link:decoration-solid">{children ?? hostOf(href) ?? href}</span>
+      className={cn("ts-sm group/link inline-flex h-6 min-w-0 max-w-full shrink-0 items-center gap-0.5 rounded-[4px] text-sky-600 transition-colors hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-sky-400", className)}>
+      <span className="truncate underline decoration-sky-600/35 decoration-[1px] underline-offset-[3px] transition-[text-decoration-color] group-hover/link:decoration-sky-600">{children ?? hostOf(href) ?? href}</span>
       <ArrowRightUp className="size-4 shrink-0" />
     </a>
   );
@@ -170,7 +171,7 @@ export function JobTitle({ title, company, url, size = "sm" }: { title: string; 
   return (
     <div className="min-w-0">
       <div className={cn("truncate text-grey-900", size === "md" ? "ts-md-bold" : "ts-sm")}>{title}</div>
-      <div className="ts-sm truncate text-grey-400">{company}</div>
+      <div className="ts-sm truncate text-grey-400"><CompanyName name={company} url={url} /></div>
     </div>
   );
 }
@@ -243,18 +244,35 @@ export function Footer({ shown, total }: { shown: number; total: number }) {
   return <div className="ts-sm text-grey-400">{total ? `1–${shown} of ${total}` : "Nothing here yet"}</div>;
 }
 
-// ---------- Right panel: 440 wide, white, Grey/100 left rule, 24/20 padding
+// ---------- Right panel: 440 wide, white, Grey/100 left rule, 24/20 padding. From 1280px wide it sits beside the
+// page and the page narrows to make room; below that it floats over the page.
+// Beside the page, the space it takes grows from 0 to 440 on the drawer curve (same as the sidebar), so the table
+// narrows in step with the panel arriving instead of snapping in one frame. Floating, it slides in 16px and fades.
+const WIDE = "(min-width: 1280px)";
+const onWide = (cb: () => void) => { const m = matchMedia(WIDE); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
+const useWide = () => useSyncExternalStore(onWide, () => matchMedia(WIDE).matches, () => false);
+const PANEL = "flex flex-col overflow-y-auto border-l border-grey-100 bg-white";
 export function SidePanel({ open, children, label }: { open: boolean; children: ReactNode; label: string }) {
+  const wide = useWide();
   return (
     <AnimatePresence initial={false}>
-      {open && (
-        <motion.aside aria-label={label}
+      {open && (wide ? (
+        <motion.div key="beside" className="sticky top-0 h-svh shrink-0 overflow-hidden"
+          initial={{ width: 0 }} animate={{ width: 440 }} exit={{ width: 0, transition: { duration: 0.18, ease: [0.32, 0.72, 0, 1] } }}
+          transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}>
+          <motion.aside aria-label={label} className={cn(PANEL, "h-full w-[440px]")}
+            initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.18, delay: 0.04 } }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+            {children}
+          </motion.aside>
+        </motion.div>
+      ) : (
+        <motion.aside key="over" aria-label={label}
           initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12, transition: { duration: 0.12 } }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-y-0 right-0 z-40 flex w-[min(440px,100vw)] flex-col overflow-y-auto border-l border-grey-100 bg-white shadow-[-12px_0_40px_-16px_rgba(0,0,0,0.12)] 2xl:sticky 2xl:top-0 2xl:z-0 2xl:h-svh 2xl:shrink-0 2xl:shadow-none">
+          className={cn(PANEL, "fixed inset-y-0 right-0 z-40 w-[min(440px,100vw)] shadow-[-12px_0_40px_-16px_rgba(0,0,0,0.12)]")}>
           {children}
         </motion.aside>
-      )}
+      ))}
     </AnimatePresence>
   );
 }
@@ -264,7 +282,7 @@ export function PanelHead({ logo, title, company, url, onClose, children }: { lo
       <div className="flex items-center gap-3">
         {logo}
         <div className="min-w-0 flex-1"><JobTitle title={title} company={company} url={url} size="md" /></div>
-        <IconBtn label="Close" onClick={onClose} className="size-7 self-start [&_svg]:size-5"><Close /></IconBtn>
+        <IconBtn label="Close" kbd="Esc" onClick={onClose} className="size-7 self-start [&_svg]:size-5"><Close /></IconBtn>
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -358,13 +376,16 @@ export function Menu({ className, ...p }: ComponentProps<typeof BaseMenu>) {
   return <BaseMenu {...p} className={cn("w-[220px] !rounded-[16px] border border-grey-100 !p-1 !shadow-[0_12px_32px_-8px_rgba(0,0,0,0.14)]", className)} />;
 }
 /** A menu row. `icon` sits in a 16px slot; pass a Square for reply colours or a tone for status icons. */
-export function MenuItem({ children, onClick, active, icon, tone, danger }: { children: ReactNode; onClick: () => void; active?: boolean; icon?: ReactNode; tone?: Tone; danger?: boolean }) {
+/** A menu row. `removable` is for filters: the chosen row shows an × instead of a check, so it reads as "click to remove". */
+export function MenuItem({ children, onClick, active, icon, tone, danger, removable }: { children: ReactNode; onClick: () => void; active?: boolean; icon?: ReactNode; tone?: Tone; danger?: boolean; removable?: boolean }) {
   return (
-    <button type="button" role="menuitem" onClick={onClick}
-      className={cn("ts-sm flex h-8 w-full items-center gap-2 rounded-[10px] px-2 text-left transition-colors hover:bg-grey-25", danger ? "text-red-600" : "text-grey-900")}>
+    <button type="button" role="menuitem" data-active={active || undefined} onClick={onClick}
+      className={cn("ts-sm group/mi flex h-8 w-full items-center gap-2 rounded-[10px] px-2 text-left outline-none transition-colors hover:bg-grey-25 focus-visible:bg-grey-50", active && "bg-grey-25", danger ? "text-red-600" : "text-grey-900")}>
       {icon && <span className={cn("grid size-4 shrink-0 place-items-center [&_svg]:size-4", tone ? TONE_TEXT[tone] : "text-grey-400")}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {active && <CheckFillIcon />}
+      {active && (removable
+        ? <span aria-label="Remove filter" className="grid size-5 shrink-0 place-items-center rounded-[6px] bg-grey-50 text-grey-500 transition-colors group-hover/mi:bg-grey-100 group-hover/mi:text-grey-900"><svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg></span>
+        : <CheckFillIcon />)}
     </button>
   );
 }

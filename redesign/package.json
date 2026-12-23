@@ -13,6 +13,7 @@
     "@mingcute/react": "^3.1.0",
     "@tanstack/react-query": "^5.90.21",
     "clsx": "^2.1.1",
+    "country-flag-icons": "^1.6.20",
     "liveline": "^0.0.7",
     "motion": "^12.38.0",
     "react": "^19.2.0",

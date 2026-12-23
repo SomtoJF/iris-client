@@ -143,6 +143,7 @@ input, textarea, select, button { font: inherit; letter-spacing: inherit; color:
 }
 
 /* Onboarding: fields arrive one after another when a step or section opens. */
+@keyframes tip-in { from { opacity: 0; transform: var(--tw-translate, none) scale(0.97); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .v2 .rise-in > *, .v2 .rise-in-deep > * > * { animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .v2 .rise-in > :nth-child(2), .v2 .rise-in-deep > * > :nth-child(2) { animation-delay: 40ms; }
@@ -150,3 +151,30 @@ input, textarea, select, button { font: inherit; letter-spacing: inherit; color:
 .v2 .rise-in > :nth-child(4), .v2 .rise-in-deep > * > :nth-child(4) { animation-delay: 120ms; }
 .v2 .rise-in > :nth-child(n+5), .v2 .rise-in-deep > * > :nth-child(n+5) { animation-delay: 160ms; }
 @media (prefers-reduced-motion: reduce) { .v2 .rise-in > *, .v2 .rise-in-deep > * > * { animation: none; } }
+
+/* Figma corner smoothing at 60% on every rounded box in the Suggested build (not circles or pills).
+   Figma keeps the tip of the corner where a plain round corner would put it and starts the curve 1.6x further
+   back. The CSS equivalent is a 1.6x radius with a superellipse(1.78) curve: same tip, longer, softer run-in.
+   Browsers without corner-shape keep the plain radius, so the scale only applies inside @supports.
+   Every rounded-[Npx] used in src/v2 is listed below; add a line when a new radius appears.
+   Inline radii (Logo) use calc(r * var(--smooth, 1)). Toasts get it while the Suggested shell is on screen. */
+@supports (corner-shape: squircle) {
+  .v2, .v2-layer, .v2-app [data-sonner-toast] { --smooth: 1.6; }
+  :is(.v2 [class*="rounded-"], .v2-layer[class*="rounded-"], .v2-layer [class*="rounded-"]):not(.rounded-full),
+  .v2 [style*="border-radius"], .v2-app [data-sonner-toast] { corner-shape: superellipse(1.78); }
+  :is(.v2 .rounded-\[3px\], .v2-layer.rounded-\[3px\], .v2-layer .rounded-\[3px\]) { border-radius: calc(3px * var(--smooth)); }
+  :is(.v2 .rounded-\[4px\], .v2-layer.rounded-\[4px\], .v2-layer .rounded-\[4px\]) { border-radius: calc(4px * var(--smooth)); }
+  :is(.v2 .rounded-\[5px\], .v2-layer.rounded-\[5px\], .v2-layer .rounded-\[5px\]) { border-radius: calc(5px * var(--smooth)); }
+  :is(.v2 .rounded-\[6px\], .v2-layer.rounded-\[6px\], .v2-layer .rounded-\[6px\]) { border-radius: calc(6px * var(--smooth)); }
+  :is(.v2 .rounded-\[7px\], .v2-layer.rounded-\[7px\], .v2-layer .rounded-\[7px\]) { border-radius: calc(7px * var(--smooth)); }
+  :is(.v2 .rounded-\[8px\], .v2-layer.rounded-\[8px\], .v2-layer .rounded-\[8px\]) { border-radius: calc(8px * var(--smooth)); }
+  :is(.v2 .rounded-\[9px\], .v2-layer.rounded-\[9px\], .v2-layer .rounded-\[9px\]) { border-radius: calc(9px * var(--smooth)); }
+  :is(.v2 .rounded-\[10px\], .v2-layer.rounded-\[10px\], .v2-layer .rounded-\[10px\]) { border-radius: calc(10px * var(--smooth)); }
+  :is(.v2 .rounded-\[12px\], .v2-layer.rounded-\[12px\], .v2-layer .rounded-\[12px\]) { border-radius: calc(12px * var(--smooth)); }
+  :is(.v2 .rounded-\[14px\], .v2-layer.rounded-\[14px\], .v2-layer .rounded-\[14px\]) { border-radius: calc(14px * var(--smooth)); }
+  :is(.v2 .rounded-\[16px\], .v2-layer.rounded-\[16px\], .v2-layer .rounded-\[16px\]) { border-radius: calc(16px * var(--smooth)); }
+  :is(.v2 .rounded-\[18px\], .v2-layer.rounded-\[18px\], .v2-layer .rounded-\[18px\]) { border-radius: calc(18px * var(--smooth)); }
+  :is(.v2 .rounded-\[20px\], .v2-layer.rounded-\[20px\], .v2-layer .rounded-\[20px\]) { border-radius: calc(20px * var(--smooth)); }
+  :is(.v2 .rounded-\[24px\], .v2-layer.rounded-\[24px\], .v2-layer .rounded-\[24px\]) { border-radius: calc(24px * var(--smooth)); }
+  :is(.v2 .rounded-\[28px\], .v2-layer.rounded-\[28px\], .v2-layer .rounded-\[28px\]) { border-radius: calc(28px * var(--smooth)); }
+}

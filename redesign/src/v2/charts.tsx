@@ -110,13 +110,13 @@ export function PairBars({ rows, aLabel, bLabel, labelWidth = 140, format = (n) 
         {rows.map((r, i) => (
           <div key={r.key} style={{ height: rowH }} className="relative flex cursor-default flex-col justify-center gap-1.5" onMouseEnter={() => setHover(r.key)}
             role="img" aria-label={`${r.label}: ${format(r.a)} ${aLabel}${r.b != null && bLabel ? `, ${format(r.b)} ${bLabel}` : ""}`}>
-            <motion.div className="h-3 rounded-[4px]" style={{ background: r.color }}
-              initial={{ width: 0 }} animate={{ width: `${(r.a / top) * 100}%`, opacity: hover && hover !== r.key ? 0.35 : 1 }}
-              transition={{ width: { duration: 0.7, ease, delay: i * 0.05 }, opacity: { duration: 0.2 } }} />
+            <motion.div className="h-3 origin-left rounded-[4px]" style={{ background: r.color, width: `${(r.a / top) * 100}%` }}
+              initial={{ scaleX: 0 }} animate={{ scaleX: 1, opacity: hover && hover !== r.key ? 0.35 : 1 }}
+              transition={{ scaleX: { duration: 0.3, ease, delay: i * 0.03 }, opacity: { duration: 0.2 } }} />
             {r.b != null && (
-              <motion.div className="h-3 rounded-[4px]" style={{ background: r.tint }}
-                initial={{ width: 0 }} animate={{ width: `${(r.b / top) * 100}%`, opacity: hover && hover !== r.key ? 0.35 : 1 }}
-                transition={{ width: { duration: 0.7, ease, delay: 0.08 + i * 0.05 }, opacity: { duration: 0.2 } }} />
+              <motion.div className="h-3 origin-left rounded-[4px]" style={{ background: r.tint, width: `${(r.b / top) * 100}%` }}
+                initial={{ scaleX: 0 }} animate={{ scaleX: 1, opacity: hover && hover !== r.key ? 0.35 : 1 }}
+                transition={{ scaleX: { duration: 0.3, ease, delay: 0.05 + i * 0.03 }, opacity: { duration: 0.2 } }} />
             )}
           </div>
         ))}
@@ -124,9 +124,9 @@ export function PairBars({ rows, aLabel, bLabel, labelWidth = 140, format = (n) 
         <AnimatePresence>
           {h && (
             <motion.span aria-hidden className="pointer-events-none absolute size-3 rounded-full border-2 bg-white"
-              initial={{ opacity: 0, scale: 0.4, left: `${(h.a / top) * 100}%`, top: hi * rowH + rowH / 2 - (paired ? 9 : 0) }}
+              initial={{ opacity: 0, scale: 0.8, left: `${(h.a / top) * 100}%`, top: hi * rowH + rowH / 2 - (paired ? 9 : 0) }}
               animate={{ opacity: 1, scale: 1, left: `${(h.a / top) * 100}%`, top: hi * rowH + rowH / 2 - (paired ? 9 : 0) }}
-              exit={{ opacity: 0, scale: 0.4 }} transition={glide}
+              exit={{ opacity: 0, scale: 0.8, transition: { duration: 0.08 } }} transition={{ ...glide, opacity: { duration: 0.1 }, scale: { duration: 0.12 } }}
               style={{ borderColor: h.color, translateX: "-50%", translateY: "-50%" }} />
           )}
         </AnimatePresence>
@@ -212,9 +212,9 @@ export function LineChart({ series, labels, tipTitle, height = 220, format = (n)
             {t.map((v) => <line key={v} x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="var(--color-grey-50)" strokeDasharray={v === 0 ? undefined : "3 4"} />)}
             {paths.map((p, k) => (
               <g key={p.key}>
-                {p.fill && <motion.path d={p.area} fill={`url(#fill-${p.key})`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6, ease, delay: 0.3 }} />}
+                {p.fill && <motion.path d={p.area} fill={`url(#fill-${p.key})`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35, ease, delay: 0.2 }} />}
                 <motion.path d={p.line} fill="none" stroke={p.color} strokeWidth={2} strokeLinecap="round" strokeDasharray={p.dashed ? "4 5" : undefined}
-                  initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.9, ease, delay: k * 0.12 }} />
+                  initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.55, ease, delay: k * 0.06 }} />
               </g>
             ))}
             {i != null && (
@@ -323,10 +323,10 @@ export function Columns({ cols, unit, height = 89, color = "var(--color-purple-4
       <div className="relative flex items-end gap-1" style={{ height }} role="img" aria-label={cols.map((c) => `${c.title}: ${c.n}`).join(", ")}>
         {cols.map((c, i) => (
           <div key={c.key} className="flex h-full flex-1 cursor-default items-end" onMouseEnter={() => setHover(i)}>
-            <motion.div className={cn("w-full rounded-[4px] transition-colors duration-150", c.current ? "" : hover === i ? "bg-grey-200" : "bg-grey-50")}
-              style={c.current ? { background: color } : undefined}
-              initial={{ height: 15 }} animate={{ height: barH(c.n), opacity: hover != null && hover !== i ? 0.45 : 1 }}
-              transition={{ height: { duration: 0.6, ease, delay: i * 0.025 }, opacity: { duration: 0.2 } }} />
+            <motion.div className={cn("w-full origin-bottom rounded-[4px] transition-colors duration-150", c.current ? "" : hover === i ? "bg-grey-200" : "bg-grey-50")}
+              style={{ height: barH(c.n), ...(c.current ? { background: color } : {}) }}
+              initial={{ scaleY: 15 / barH(c.n) }} animate={{ scaleY: 1, opacity: hover != null && hover !== i ? 0.45 : 1 }}
+              transition={{ scaleY: { duration: 0.3, ease, delay: i * 0.015 }, opacity: { duration: 0.2 } }} />
           </div>
         ))}
         <Floating show={!!h} x={hover != null ? ((hover + 0.5) / cols.length) * 100 : 0} y={h ? ((height - barH(h.n)) / height) * 100 : 0}>

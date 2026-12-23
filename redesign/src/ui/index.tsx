@@ -275,23 +275,50 @@ export function Chips<T extends string>({ value, onChange, options, multiple }:
 }
 
 // ---------- Popover menu (the Figma "Change status" / "Show" menus)
+/**
+ * Keyboard for a menu: when it opens, the first item (or the checked one) is focused; arrow keys move,
+ * Home/End jump, Escape closes and hands focus back to the button that opened it, Tab closes.
+ */
+export function useMenuKeys(menu: { current: HTMLElement | null }, open: boolean, close: () => void, trigger?: { current: HTMLElement | null }) {
+  useEffect(() => {
+    if (!open) return;
+    const back = (trigger?.current ?? document.activeElement) as HTMLElement | null;
+    const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])];
+    const first = requestAnimationFrame(() => { const xs = items(); (xs.find((x) => x.getAttribute("aria-checked") === "true" || x.dataset.active === "true") ?? xs[0])?.focus({ preventScroll: true }); });
+    const key = (e: KeyboardEvent) => {
+      const xs = items(); if (!xs.length) return;
+      const i = xs.indexOf(document.activeElement as HTMLElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); xs[(i + 1) % xs.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); xs[(i - 1 + xs.length) % xs.length].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); xs[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); xs[xs.length - 1].focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); close(); back?.focus?.(); }
+      else if (e.key === "Tab") close();
+    };
+    document.addEventListener("keydown", key);
+    return () => { cancelAnimationFrame(first); document.removeEventListener("keydown", key); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function Menu({ trigger, children, align = "start", side = "bottom", className }:
   { trigger: (p: { open: boolean; toggle: () => void }) => ReactNode; children: (close: () => void) => ReactNode; align?: "start" | "end"; side?: "top" | "bottom"; className?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+    document.addEventListener("mousedown", off);
+    return () => document.removeEventListener("mousedown", off);
   }, [open]);
+  useMenuKeys(list, open, () => setOpen(false), opener);
   return (
     <div ref={box} className="relative inline-flex">
-      {trigger({ open, toggle: () => setOpen((o) => !o) })}
+      {trigger({ open, toggle: () => { opener.current = document.activeElement as HTMLElement; setOpen((o) => !o); } })}
       <AnimatePresence>
         {open && (
-          <motion.div role="menu"
+          <motion.div role="menu" ref={list}
             initial={{ opacity: 0, scale: 0.97, y: -4 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             style={{ transformOrigin: `${side === "top" ? "bottom" : "top"} ${align === "end" ? "right" : "left"}` }}

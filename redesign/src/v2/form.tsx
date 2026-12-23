@@ -1,12 +1,12 @@
 // Form pieces for the settings-style pages (Autopilot, Answer bank, Find jobs, Settings).
 // Same language as the rest of v2: r10 corners, Grey/100 borders, 38px controls (the toolbar height),
 // ts-sm text, Grey/400 placeholders, Purple focus.
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/ui";
 import * as I from "./icons";
 
-const FIELD = "ts-sm w-full rounded-[10px] border border-grey-100 bg-white text-grey-900 outline-none transition-[border-color,box-shadow] placeholder:text-grey-400 hover:border-grey-200 focus:border-purple-300 focus:ring-[3px] focus:ring-purple-50 disabled:opacity-50 aria-[invalid=true]:border-red-300 aria-[invalid=true]:focus:ring-red-50";
+export const FIELD = "ts-sm w-full rounded-[10px] border border-grey-100 bg-white text-grey-900 outline-none transition-[border-color,box-shadow] placeholder:text-grey-400 hover:border-grey-200 focus:border-purple-300 focus:ring-[3px] focus:ring-purple-50 disabled:opacity-50 aria-[invalid=true]:border-red-300 aria-[invalid=true]:focus:ring-red-50";
 
 export function Input({ className, icon, ...p }: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode }) {
   if (!icon) return <input {...p} className={cn(FIELD, "h-[38px] px-3", className)} />;
@@ -51,17 +51,20 @@ export function TagInput({ value, onChange, placeholder, label }: { value: strin
   );
 }
 
-/** Multi-select pills. Off: Grey/100 border. On: Grey/50 fill and a check, like a selected tab. */
+/** Figma node 1384:18117 (Autopilot, Preferences): a selectable chip. 32 high, 10px sides, r10, Inter Medium 14.
+ *  On: Purple/400 fill, white text. Off: Grey/50 fill, Grey/600 text. No border, no check mark. */
+export const chip = (on: boolean) => cn("ts-sm inline-flex h-8 shrink-0 items-center rounded-[10px] px-2.5 transition-colors duration-150 active:scale-[0.97] [transition-property:background-color,color,transform]",
+  on ? "bg-purple-400 text-white hover:bg-purple-500" : "bg-grey-50 text-grey-600 hover:bg-grey-100 hover:text-grey-900");
+
+/** Multi-select chips (Remote / Hybrid / In office…), styled by `chip`. */
 export function Toggles<T extends string>({ value, onChange, options }: { value: T[]; onChange: (v: T[]) => void; options: { value: T; label: string }[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((o) => {
         const on = value.includes(o.value);
         return (
-          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
-            className={cn("ts-sm inline-flex h-8 items-center gap-1.5 rounded-[10px] border px-2.5 transition-colors [&_svg]:size-4",
-              on ? "border-grey-200 bg-grey-50 text-grey-900" : "border-grey-100 bg-white text-grey-500 hover:bg-grey-25 hover:text-grey-900")}>
-            {on && <I.CheckFill className="text-grey-900" />}{o.label}
+          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])} className={chip(on)}>
+            {o.label}
           </button>
         );
       })}
@@ -74,7 +77,7 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
       className={cn("relative h-[18px] w-8 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-45", checked ? "bg-purple-400" : "bg-grey-200")}>
-      <span className={cn("absolute top-[2px] size-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-[left] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", checked ? "left-4" : "left-[2px]")} />
+      <span className={cn("absolute left-[2px] top-[2px] size-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", checked && "translate-x-[14px]")} />
     </button>
   );
 }
@@ -150,16 +153,13 @@ export function Field({ label, htmlFor, hint, error, optional, children, classNa
   );
 }
 
-/** Two or three mutually exclusive options (Yes / No / Depends). Grey/50 track, the chosen one a white raised tile. */
+/** Pick one (Yes / No, 3 / 7 / 14 / 30 days): the same chips as `Toggles`, one on at a time. */
 export function Segment<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
-  const id = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex self-start rounded-[10px] bg-grey-50 p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}
-          className={cn("ts-sm relative h-8 rounded-[8px] px-3 transition-colors duration-150", value === o.value ? "text-grey-900" : "text-grey-500 hover:text-grey-900")}>
-          {value === o.value && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.03)]" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-          <span className="relative">{o.label}</span>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)} className={chip(value === o.value)}>
+          {o.label}
         </button>
       ))}
     </div>

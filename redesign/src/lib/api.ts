@@ -33,6 +33,8 @@ export interface JobApplication {
   hasApplicationData: boolean; appliedUsingExtension: boolean; responseStatus: ResponseStatus;
   failureReason?: string; cancellationReason?: string; haltReason?: string;
   appliedAt?: string; createdAt: string; updatedAt: string;
+  /** Proposed: where the role is based ("Remote", "London, United Kingdom"). Not in iris-api yet. */
+  locations?: string[];
 }
 export interface Page<T> { total: number; page: number; limit: number; data: T[] }
 export interface CoverLetter {
@@ -81,6 +83,10 @@ export type Seniority = "junior" | "mid" | "senior" | "lead";
 export interface Autopilot {
   enabled: boolean; mode: "review" | "auto"; autoThreshold: number; dailyLimit: number; todayCount: number;
   nextRunAt: string | null; lastRunAt: string | null; resumeId: string | null;
+  /** Proposed: pick the resume that fits each role best instead of always sending the default. */
+  pickBestResume: boolean;
+  /** Proposed: don't apply when no resume covers what the role asks for (it stays in Matches with the gap). */
+  skipOnResumeGap: boolean;
   targets: {
     titles: string[]; locations: string[]; arrangements: Arrangement[]; seniority: Seniority[];
     salaryFloor: number | null; currency: string; postedWithinDays: number; needsSponsorship: boolean;
@@ -91,6 +97,8 @@ export interface Match {
   id: string; title: string; companyName: string; url: string; location: string; arrangement: Arrangement;
   salary: string | null; postedAt: string; foundAt: string; fit: number; summary: string;
   reasons: { kind: "good" | "warn" | "bad"; text: string }[]; status: "new" | "approved" | "skipped";
+  /** Proposed: the resume Iris would send, why, and what the role asks for that no resume covers. */
+  resumeId?: string | null; resumeWhy?: string; resumeGap?: string;
 }
 export interface Answer {
   id: string; category: string; question: string; answer: string | null; source: "you" | "profile" | "iris";
@@ -154,7 +162,8 @@ export const api = {
 
   jobs: (p: { page: number; limit: number; search?: string; status?: AppStatus; responseStatus?: ResponseStatus }) =>
     call<{ data: Page<JobApplication> }>(`/jobs?${qs({ page: p.page, limit: p.limit, search: p.search, status: p.status, response_status: p.responseStatus })}`).then((r) => r.data),
-  apply: (url: string, resumeId?: string) => call("/jobs/apply", { method: "POST", json: { url, resumeId } }),
+  apply: (url: string, resumeId?: string, posting?: { jobTitle?: string; companyName?: string; jobDescription?: string }) =>
+    call("/jobs/apply", { method: "POST", json: { url, resumeId, ...posting } }),
   patchJob: (id: string, b: { responseStatus?: ResponseStatus }) => call(`/jobs/${id}`, { method: "PATCH", json: b }),
   cancelJob: (id: string, reason?: string) => call(`/jobs/${id}/cancel`, { method: "POST", json: { reason: reason || null } }),
   retryJob: (id: string) => call(`/jobs/${id}/retry-application`, { method: "POST", json: {} }),
@@ -187,6 +196,8 @@ export const api = {
   patchAutopilot: (b: Partial<Omit<Autopilot, "targets">> & { targets?: Partial<Autopilot["targets"]> }) =>
     call<{ data: Autopilot }>("/autopilot", { method: "PATCH", json: b }).then((r) => r.data),
   matches: () => call<{ data: Match[] }>("/matches").then((r) => r.data ?? []),
+  /** Proposed: send a different resume for this match. */
+  patchMatch: (id: string, b: { resumeId: string }) => call(`/matches/${id}`, { method: "PATCH", json: b }),
   decideMatch: (id: string, action: "approve" | "skip" | "undo") => call(`/matches/${id}/${action}`, { method: "POST", json: {} }),
   answers: () => call<{ data: Answer[] }>("/answers").then((r) => r.data ?? []),
   addAnswer: (b: { category: string; question: string; answer: string }) => call("/answers", { method: "POST", json: b }),
