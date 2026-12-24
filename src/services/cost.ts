@@ -15,7 +15,8 @@ export interface CostTrackingJobApplication {
 export interface CostTrackingRecord {
   id: string;
   type: string;
-  user: CostTrackingUser;
+  user: CostTrackingUser | null;
+  job_search_run_id?: string;
   job_application?: CostTrackingJobApplication;
   model: string;
   input_tokens: number;

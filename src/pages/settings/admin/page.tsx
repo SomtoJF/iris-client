@@ -47,19 +47,29 @@ function buildColumns(
     {
       id: "user",
       header: "User",
-      cell: ({ row }) => (
-        <div className="flex flex-col min-w-0">
-          <button
-            className="truncate text-black font-medium text-left hover:underline cursor-pointer"
-            onClick={() => onFilterUser(row.original.user.id)}
-          >
-            {row.original.user.name}
-          </button>
-          <span className="truncate text-xs text-muted-foreground">
-            {row.original.user.email}
-          </span>
-        </div>
-      ),
+      cell: ({ row }) => {
+        const { user, job_search_run_id: runId } = row.original;
+        if (!user) {
+          return (
+            <span className="text-muted-foreground" title={runId}>
+              {runId ? "Shared discovery" : "Platform"}
+            </span>
+          );
+        }
+        return (
+          <div className="flex flex-col min-w-0">
+            <button
+              className="truncate text-black font-medium text-left hover:underline cursor-pointer"
+              onClick={() => onFilterUser(user.id)}
+            >
+              {user.name}
+            </button>
+            <span className="truncate text-xs text-muted-foreground">
+              {user.email}
+            </span>
+          </div>
+        );
+      },
       shimmer: () => (
         <div className="space-y-1">
           <Skeleton className="h-4 w-32" />

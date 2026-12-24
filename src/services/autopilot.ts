@@ -1,0 +1,131 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "./api";
+
+export const MAX_DAILY_LIMIT = 10;
+
+export const ARRANGEMENTS = [
+  { value: "remote", label: "Remote" },
+  { value: "hybrid", label: "Hybrid" },
+  { value: "in_office", label: "In office" },
+] as const;
+
+export const SENIORITY = [
+  { value: "junior", label: "Junior" },
+  { value: "mid", label: "Mid" },
+  { value: "senior", label: "Senior" },
+  { value: "lead", label: "Lead" },
+] as const;
+
+export interface Rules {
+  mode: "review" | "auto";
+  autoThreshold: number;
+  dailyLimit: number;
+  resumeId: string | null;
+  resumeAutoSelect: boolean;
+  targets: {
+    titles: string[];
+    locations: string[];
+    arrangements: (typeof ARRANGEMENTS)[number]["value"][];
+    seniority: (typeof SENIORITY)[number]["value"][];
+    salaryFloor: number | null;
+    currency: string;
+    postedWithinDays: number;
+    needsSponsorship: boolean;
+    excludeCompanies: string[];
+    excludeKeywords: string[];
+  };
+}
+
+export interface Recurrence {
+  weekdays: number[];
+  localTime: string;
+  timeZone: string;
+}
+
+export interface AutopilotConfiguration {
+  rules: Rules;
+  recurrence: Recurrence;
+}
+
+export interface AutopilotMatch {
+  id: string;
+  title: string;
+  companyName: string;
+  url: string;
+  datePosted?: string;
+  fitScore: number;
+  reasons: string[];
+}
+
+export interface AutopilotState extends AutopilotConfiguration {
+  schedule: {
+    paused: boolean;
+    configured: boolean;
+    pending: boolean;
+    nextSearch: string | null;
+  };
+  latestRun: {
+    id: string;
+    status: "processing" | "completed" | "failed";
+    scheduledAt: string;
+    finishedAt: string | null;
+    matches: AutopilotMatch[];
+  } | null;
+}
+
+function readState(state: AutopilotState): AutopilotState {
+  const { rules, recurrence } = state;
+  const { targets } = rules;
+  return {
+    ...state,
+    rules: {
+      ...rules,
+      resumeAutoSelect: rules.resumeAutoSelect ?? false,
+      targets: {
+        ...targets,
+        titles: targets.titles ?? [],
+        locations: targets.locations ?? [],
+        arrangements: targets.arrangements ?? [],
+        seniority: targets.seniority ?? [],
+        excludeCompanies: targets.excludeCompanies ?? [],
+        excludeKeywords: targets.excludeKeywords ?? [],
+      },
+    },
+    recurrence: {
+      ...recurrence,
+      timeZone: recurrence.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    },
+    latestRun: state.latestRun && { ...state.latestRun, matches: state.latestRun.matches ?? [] },
+  };
+}
+
+export const autopilotKey = (userId: string) => ["autopilot", userId] as const;
+
+export function useAutopilot(userId: string) {
+  return useQuery({
+    queryKey: autopilotKey(userId),
+    queryFn: async ({ signal }) => readState(await apiFetch("/autopilot", { signal, fallbackError: "Failed to load Autopilot" })),
+    refetchInterval: ({ state }) => {
+      if (state.data?.schedule.pending || state.data?.latestRun?.status === "processing") return 3000;
+      return state.data?.schedule.paused === false ? 30000 : false;
+    },
+  });
+}
+
+export async function saveAutopilot(input: AutopilotConfiguration): Promise<AutopilotState> {
+  return readState(await apiFetch("/autopilot", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    fallbackError: "Failed to save Autopilot settings",
+  }));
+}
+
+export async function setAutopilotPaused(paused: boolean): Promise<AutopilotState> {
+  return readState(await apiFetch("/autopilot/schedule", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paused }),
+    fallbackError: "Failed to change the Autopilot schedule",
+  }));
+}

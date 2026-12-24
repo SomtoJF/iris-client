@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import { BaseRoute } from "./routes";
 
 export interface DiscoveredJob {
   title: string;
@@ -55,4 +56,26 @@ export async function fetchLatestJobSearchRun(signal?: AbortSignal): Promise<Job
     signal,
     fallbackError: "Failed to load job search",
   })) as JobSearchResponse | null;
+}
+
+export function subscribeToJobSearchRun(runId: string, refetch: () => void) {
+  const stream = new EventSource(
+    `${BaseRoute}/jobs/search/runs/${encodeURIComponent(runId)}/events`,
+    { withCredentials: true },
+  );
+  stream.onopen = refetch;
+  stream.onmessage = ({ data }) => {
+    try {
+      const event = JSON.parse(data);
+      if (
+        event?.action === "JOB_SEARCH_RUN_UPDATED" ||
+        event?.action === "JOB_SEARCH_COMPANY_UPDATED"
+      ) {
+        refetch();
+      }
+    } catch {
+      // Polling and reconnect refetches still read the authoritative run.
+    }
+  };
+  return () => stream.close();
 }

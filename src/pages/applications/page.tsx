@@ -1,15 +1,13 @@
-import { useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import CustomJobDialog from "@/components/custom/CustomJobDialog";
+import { useApplyByLink } from "@/components/custom/use-apply-by-link";
 import OngoingApplicationsTab from "@/components/custom/OngoingApplicationsTab";
 import CoverLettersTab from "@/components/custom/CoverLettersTab";
-import { Btn, Tabs } from "@/components/redesign/ui";
-import { Add } from "@/components/redesign/icons";
+import { Tabs } from "@/components/redesign/ui";
 import { usePageTitle } from "@/hooks/page-title";
-import { toast } from "@/hooks/toast";
 import { queryKeys } from "@/querykeyfactory";
-import { applyToJob, fetchAllJobApplications } from "@/services/job";
+import { fetchAllJobApplications } from "@/services/job";
 import { fetchCoverLetters } from "@/services/coverletter";
 import { APPLICATIONS_PAGE_SIZE } from "./components";
 
@@ -19,10 +17,7 @@ export default function ApplicationsPage() {
   const tab = params.get("tab") === "cover-letters" || params.get("tab") === "letters"
     ? "cover-letters"
     : "ongoing-applications";
-  const [applyOpen, setApplyOpen] = useState(false);
-  const [applying, setApplying] = useState(false);
   const flushLetter = useRef<(() => Promise<boolean>) | null>(null);
-  const queryClient = useQueryClient();
   const firstPage = { page: 1, limit: APPLICATIONS_PAGE_SIZE };
   const applications = useQuery({
     queryKey: queryKeys.jobApplication.list(firstPage),
@@ -45,23 +40,7 @@ export default function ApplicationsPage() {
     });
   }
 
-  async function handleApply(data: { jobUrl: string; resumeId?: string }) {
-    setApplying(true);
-    try {
-      await applyToJob(data);
-      toast.success("Job application initiated");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.jobApplication.lists() });
-      setApplyOpen(false);
-      return true;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to apply to job");
-      return false;
-    } finally {
-      setApplying(false);
-    }
-  }
-
-  const applyButton = <Btn variant="dark" size="md" onClick={() => setApplyOpen(true)}><Add />Apply</Btn>;
+  const { applyButton, applyDialog } = useApplyByLink();
   const tabs = <Tabs value={tab} onChange={(next) => void changeTab(next)} tabs={[
     { value: "ongoing-applications", label: "Applications", count: applications.data },
     { value: "cover-letters", label: "Cover letters", count: letters.data },
@@ -72,7 +51,7 @@ export default function ApplicationsPage() {
       {tab === "cover-letters"
         ? <CoverLettersTab tabs={tabs} applyButton={applyButton} flushLetter={flushLetter} />
         : <OngoingApplicationsTab tabs={tabs} applyButton={applyButton} />}
-      <CustomJobDialog open={applyOpen} onOpenChange={setApplyOpen} onSubmit={handleApply} isLoading={applying} />
+      {applyDialog}
     </>
   );
 }

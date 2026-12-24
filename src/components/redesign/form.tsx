@@ -152,7 +152,7 @@ export function Row({ label, hint, children, htmlFor }: { label: string; hint?: 
   );
 }
 
-export function SaveBar({ show, onSave, onDiscard }: { show: boolean; onSave: () => void; onDiscard: () => void }) {
+export function SaveBar({ show, disabled, onSave, onDiscard }: { show: boolean; disabled?: boolean; onSave: () => void; onDiscard: () => void }) {
   return (
     <AnimatePresence>
       {show && (
@@ -162,8 +162,8 @@ export function SaveBar({ show, onSave, onDiscard }: { show: boolean; onSave: ()
           transition={{ type: "spring", stiffness: 460, damping: 36 }}
           className="ts-sm fixed bottom-6 left-[calc(50%+var(--iris-sidebar-offset,0px))] z-40 flex items-center gap-1.5 rounded-[14px] bg-grey-900 p-1.5 pl-4 text-white shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
           <span className="mr-2 whitespace-nowrap">Unsaved changes</span>
-          <button type="button" onClick={onDiscard} className="h-8 rounded-[10px] px-3 text-white/70 hover:bg-white/10 hover:text-white">Discard</button>
-          <button type="button" onClick={onSave} className="h-8 rounded-[10px] bg-white px-3 text-grey-900 hover:bg-white/90">Save</button>
+          <button type="button" onClick={onDiscard} disabled={disabled} className="h-8 rounded-[10px] px-3 text-white/70 hover:bg-white/10 hover:text-white disabled:opacity-50">Discard</button>
+          <button type="button" onClick={onSave} disabled={disabled} className="h-8 rounded-[10px] bg-white px-3 text-grey-900 hover:bg-white/90 disabled:opacity-50">Save</button>
         </motion.div>
       )}
     </AnimatePresence>

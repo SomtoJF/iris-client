@@ -264,15 +264,21 @@ export function Tabs<T extends string>({
   value,
   onChange,
   tabs,
+  label,
+  children,
+  listClassName,
 }: {
   value: T;
   onChange: (v: T) => void;
+  label?: string;
+  children?: ReactNode;
+  listClassName?: string;
   tabs: { value: T; label: string; count?: number }[];
 }) {
   const id = useId();
   return (
     <RadixTabs.Root value={value} onValueChange={(next) => onChange(next as T)}>
-      <RadixTabs.List className="flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar">
+      <RadixTabs.List aria-label={label} className={cn("flex min-w-0 items-center gap-1 overflow-x-auto no-scrollbar", listClassName)}>
         {tabs.map((t) => (
           <RadixTabs.Trigger
             key={t.value}
@@ -298,6 +304,7 @@ export function Tabs<T extends string>({
           </RadixTabs.Trigger>
         ))}
       </RadixTabs.List>
+      {children}
     </RadixTabs.Root>
   );
 }
