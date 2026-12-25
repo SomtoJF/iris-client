@@ -35,7 +35,7 @@ export function AuthLegal({ children }: { children: ReactNode }) {
   );
 }
 
-function AuthField({ id, label, error, hint, children }: {
+export function AuthField({ id, label, error, hint, children }: {
   id: string;
   label: string;
   error?: string;

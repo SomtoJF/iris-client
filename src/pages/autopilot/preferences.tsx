@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { cn } from "@/lib/utils";
 import { ARRANGEMENTS, SENIORITY, type Rules } from "@/services/autopilot";
 import { type Resume } from "@/services/resume";
+import { MonitoredCompanies } from "./monitored-companies";
 import SuggestionTags from "./suggestion-tags";
 import { JOB_TITLES, locationCountryCode, PLACES, POPULAR_PLACES, POPULAR_TITLES } from "./suggestions";
 
@@ -159,6 +160,10 @@ export default function Preferences({ rules, resumes, update, updateTargets }: {
       <Row label="Job titles" htmlFor="pilot-titles" hint="Iris searches each title and close variants, like Senior or II. Pick a suggestion or enter your own.">
         <SuggestionTags id="pilot-titles" label="Job titles" value={targets.titles} onChange={(titles) => updateTargets({ titles })}
           placeholder="Start typing a job title" options={JOB_TITLES} popular={POPULAR_TITLES} />
+      </Row>
+      <Row label="Monitored companies" htmlFor="pilot-monitored-companies" hint="Iris checks these companies first.">
+        <MonitoredCompanies id="pilot-monitored-companies" companies={targets.monitoredCompanies}
+          onChange={(monitoredCompanies) => updateTargets({ monitoredCompanies })} />
       </Row>
       <Row label="Locations" htmlFor="pilot-locations" hint="A whole country, a city, or Remote.">
         <SuggestionTags id="pilot-locations" label="Locations" value={targets.locations} onChange={(locations) => updateTargets({ locations })}

@@ -2,6 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "./api";
 
 export const MAX_DAILY_LIMIT = 10;
+export const MAX_MONITORED_COMPANIES = 10;
+
+export interface MonitoredCompany {
+  name: string;
+  domain: string;
+}
+
+export interface CompanyLookup {
+  id?: string;
+  status: "pending" | "complete" | "failed";
+  companies?: MonitoredCompany[];
+}
 
 export const ARRANGEMENTS = [
   { value: "remote", label: "Remote" },
@@ -33,6 +45,7 @@ export interface Rules {
     needsSponsorship: boolean;
     excludeCompanies: string[];
     excludeKeywords: string[];
+    monitoredCompanies: MonitoredCompany[];
   };
 }
 
@@ -89,6 +102,7 @@ function readState(state: AutopilotState): AutopilotState {
         seniority: targets.seniority ?? [],
         excludeCompanies: targets.excludeCompanies ?? [],
         excludeKeywords: targets.excludeKeywords ?? [],
+        monitoredCompanies: targets.monitoredCompanies ?? [],
       },
     },
     recurrence: {
@@ -128,4 +142,25 @@ export async function setAutopilotPaused(paused: boolean): Promise<AutopilotStat
     body: JSON.stringify({ paused }),
     fallbackError: "Failed to change the Autopilot schedule",
   }));
+}
+
+export function companySuggestions(query: string, signal: AbortSignal): Promise<{ companies: MonitoredCompany[]; website: string }> {
+  return apiFetch(`/autopilot/company-suggestions?includeWebsite=1&q=${encodeURIComponent(query)}`, {
+    signal, fallbackError: "Company suggestions are unavailable",
+  });
+}
+
+export function startCompanyLookup(query: string): Promise<CompanyLookup> {
+  return apiFetch("/autopilot/company-lookups", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query }),
+    fallbackError: "Company lookup is unavailable",
+  });
+}
+
+export function companyLookupStatus(id: string, signal: AbortSignal): Promise<CompanyLookup> {
+  return apiFetch(`/autopilot/company-lookups/${encodeURIComponent(id)}`, {
+    signal, fallbackError: "Company lookup is unavailable",
+  });
 }

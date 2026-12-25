@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -11,8 +11,9 @@ import { usePageTitle } from "@/hooks/page-title";
 import { useEndSession } from "@/hooks/end-session";
 import { useFetchCurrentUser } from "@/hooks/user";
 import { resetFerno } from "@/lib/ferno";
+import { queryKeys } from "@/querykeyfactory";
 import { ApiError } from "@/services/api";
-import { logout, resetPassword, resetPasswordSchema } from "@/services/auth";
+import { detectTimeZone, logout, resetPassword, resetPasswordSchema, updateTimeZone, type User } from "@/services/auth";
 
 const passwordFields = [
   { name: "password", label: "Current password", autoComplete: "current-password" },
@@ -51,6 +52,34 @@ function PasswordSettings() {
   );
 }
 
+function TimeZoneSettings({ timeZone }: { timeZone: string }) {
+  const client = useQueryClient();
+  const detect = useMutation({
+    mutationFn: () => {
+      const detectedTimeZone = detectTimeZone();
+      if (!detectedTimeZone) throw new Error("Your browser couldn't detect a timezone.");
+      return updateTimeZone(detectedTimeZone);
+    },
+    onSuccess: async ({ timeZone: saved }) => {
+      client.setQueryData<User>(queryKeys.user.current, (user) => user && { ...user, timeZone: saved });
+      await client.invalidateQueries({ queryKey: queryKeys.user.current });
+      toast.success("Timezone updated");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  return (
+    <Row label="Timezone">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="ts-sm text-grey-900">{timeZone || "Not set"}</span>
+        <Btn type="button" size="md" disabled={detect.isPending} onClick={() => detect.mutate()}>
+          {detect.isPending ? "Detecting…" : "Re-detect timezone"}
+        </Btn>
+      </div>
+    </Row>
+  );
+}
+
 export default function Account() {
   usePageTitle("Account");
   const { user, isPending } = useFetchCurrentUser();
@@ -75,6 +104,7 @@ export default function Account() {
           <Row label="Name"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{user.firstName} {user.lastName}</div></Row>
           <Row label="Email"><div className="ts-sm flex min-h-[38px] items-center break-all text-grey-900">{user.email}</div></Row>
           <Row label="Joined"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{user.createdAt && dayjs(user.createdAt).fromNow()}</div></Row>
+          <TimeZoneSettings timeZone={user.timeZone} />
         </>}
       </Section>
       <PasswordSettings />
