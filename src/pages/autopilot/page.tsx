@@ -135,7 +135,7 @@ function Autopilot({ userId }: { userId: string }) {
   const requestedTab = params.get("tab");
   const tab = requestedTab === "preferences" || requestedTab === "exceptions" || requestedTab === "decision"
     ? requestedTab
-    : state.rules.targets.titles.length ? "decision" : "preferences";
+    : "preferences";
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const busy = save.isPending || toggle.isPending;
 
