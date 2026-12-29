@@ -6,7 +6,8 @@ import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { api, type Answer } from "@/lib/api";
 import { ago, Btn, cn, Detail, EmptyState, Footer, IconBtn, Page, PanelSection, Pill, Rule, SearchBox, Shimmer, SidePanel, Tabs, TableHead, type Tone } from "./ui";
-import { Input, Select, Textarea } from "./form";
+import { Input, Select } from "./form";
+import { AnswerBox, prompts } from "./answer-help";
 import * as I from "./icons";
 
 const TOPICS = ["Work authorization", "Compensation", "Logistics", "Experience", "Motivation", "Links"];
@@ -28,18 +29,21 @@ function Missing({ items }: { items: Answer[] }) {
   const { save } = useAnswerMutations();
   const [vals, setVals] = useState<Record<string, string>>({});
   return (
-    <section className="overflow-hidden rounded-[16px] border border-grey-100">
-      <div className="ts-sm flex items-center gap-2 bg-orange-50 px-4 py-3 text-orange-600 [&_svg]:size-4">
+    <section className="flex flex-col gap-2 rounded-[24px] bg-orange-50 p-2">
+      <div className="ts-sm flex items-center gap-2 px-4 pb-1 pt-3 text-orange-600 [&_svg]:size-4">
         <I.Alert />{items.length === 1 ? "1 question Iris couldn't answer" : `${items.length} questions Iris couldn't answer`}
       </div>
       {items.map((a) => (
-        <form key={a.id} className="flex flex-col gap-2 border-t border-grey-50 px-4 py-3 first-of-type:border-t-0"
+        <form key={a.id} className="flex flex-col gap-2 rounded-[16px] bg-white p-4"
           onSubmit={(e) => { e.preventDefault(); save.mutate({ id: a.id, answer: vals[a.id] }, { onSuccess: () => toast(a.askedBy ? `Saved. Iris is resuming ${a.askedBy}.` : "Saved.") }); }}>
           <div className="ts-sm text-grey-900">{a.question}{a.askedBy && <span className="text-grey-400"> · asked by {a.askedBy}</span>}</div>
-          <div className="flex gap-2">
-            <Input value={vals[a.id] ?? ""} onChange={(e) => setVals((v) => ({ ...v, [a.id]: e.target.value }))} placeholder="Your answer" aria-label={`Answer to ${a.question}`} />
-            <Btn type="submit" variant="dark" size="md" disabled={!vals[a.id]?.trim()}>Save</Btn>
-          </div>
+          {prompts(a.question)
+            ? <AnswerBox label={`Answer to ${a.question}`} question={a.question} value={vals[a.id] ?? ""} onChange={(v) => setVals((x) => ({ ...x, [a.id]: v }))} className="min-h-[60px]"
+                action={<Btn type="submit" variant="dark" className="mr-1" disabled={!vals[a.id]?.trim()}>Save</Btn>} />
+            : <div className="flex gap-2">
+                <Input aria-label={`Answer to ${a.question}`} value={vals[a.id] ?? ""} onChange={(e) => setVals((x) => ({ ...x, [a.id]: e.target.value }))} placeholder="Your answer" />
+                <Btn type="submit" variant="dark" size="md" disabled={!vals[a.id]?.trim()}>Save</Btn>
+              </div>}
         </form>
       ))}
     </section>
@@ -72,14 +76,14 @@ function AnswerPanel({ a, onClose }: { a: Answer | null; onClose: () => void }) 
         </PanelSection>
       )}
       {!a && <>
-        <PanelSection title="Topic"><Select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{TOPICS.map((c) => <option key={c}>{c}</option>)}</Select></PanelSection>
+        <PanelSection title="Topic"><Select label="Topic" value={f.category} onChange={(category) => setF({ ...f, category })} options={TOPICS.map((c) => ({ value: c, label: c }))} /></PanelSection>
         <PanelSection title="Question">
           <Input value={f.question} onChange={(e) => setF({ ...f, question: e.target.value })} placeholder="Are you willing to work weekends?" />
           <p className="ts-xs text-grey-400">Write it the way forms usually ask it. Iris matches similar wording.</p>
         </PanelSection>
       </>}
       <PanelSection title="Answer">
-        <Textarea value={f.answer} onChange={(e) => setF({ ...f, answer: e.target.value })} className="min-h-36" placeholder="Your answer" />
+        <AnswerBox label="Answer" question={f.question} value={f.answer} onChange={(answer) => setF((x) => ({ ...x, answer }))} className="min-h-36" />
       </PanelSection>
       <Rule />
       <div className="flex items-center justify-between gap-3">

@@ -142,14 +142,9 @@ function Account({ compact }: { compact?: boolean }) {
   const name = me ? `${me.firstName} ${me.lastName}` : " ";
   const first = me?.firstName?.[0]?.toUpperCase() ?? "?";
   const plan = billing.data?.plan;
-  // What the menu says under your name: how far through today's (or this month's) applications you are,
-  // not your own email, which you already know. The switch pauses Autopilot without leaving the page.
+  // The switch pauses Autopilot without leaving the page.
   const pilot = useQuery({ queryKey: ["autopilot"], queryFn: api.autopilot });
   const p = pilot.data;
-  const usage = billing.data?.usage;
-  const progress = plan === "free"
-    ? usage && `${usage.used} of ${usage.limit} free applications this month`
-    : p && `${p.todayCount} of ${p.dailyLimit} applications today`;
   const ready = !!p?.targets.titles.length;
   const setPilot = useMutation({
     mutationFn: (enabled: boolean) => api.patchAutopilot({ enabled }),
@@ -181,17 +176,13 @@ function Account({ compact }: { compact?: boolean }) {
                   <span className="ts-sm truncate text-grey-900">{name}</span>
                   {plan && plan !== "free" && <span className="shrink-0 rounded-[4px] border-[0.6px] border-purple-100 bg-purple-50 px-1 py-0.5 text-[10px] font-bold uppercase leading-[14px] tracking-[0.02em] text-purple-700">{plan}</span>}
                 </div>
-                <div className="ts-xs h-4 truncate text-grey-400">{progress}</div>
               </div>
             </div>
             {p && <div className="h-px bg-grey-50" />}
             {p && (
               <button type="button" role="menuitemcheckbox" aria-checked={p.enabled} onClick={flip}
-                className="flex w-full items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left outline-none transition-colors hover:bg-grey-25 focus-visible:bg-grey-50">
-                <span className="min-w-0 flex-1">
-                  <span className="ts-sm block text-grey-900">Autopilot</span>
-                  <span className="ts-xs block text-grey-400">{p.enabled ? "Searching and applying" : ready ? "Paused. Nothing new is sent" : "Not set up yet"}</span>
-                </span>
+                className="flex h-8 w-full items-center gap-2 rounded-[10px] px-2 text-left outline-none transition-colors hover:bg-grey-25 focus-visible:bg-grey-50">
+                <span className="ts-sm min-w-0 flex-1 text-grey-900">Autopilot</span>
                 <span aria-hidden className={cn("relative h-[18px] w-8 shrink-0 rounded-full transition-colors duration-200", p.enabled ? "bg-purple-400" : "bg-grey-200")}>
                   <span className={cn("absolute left-[2px] top-[2px] size-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]", p.enabled && "translate-x-[14px]")} />
                 </span>
@@ -202,12 +193,12 @@ function Account({ compact }: { compact?: boolean }) {
               {plan === "free"
                 ? <button type="button" role="menuitem" onClick={() => go("/settings/billing")} className={cn(row, "text-purple-400")}><IrisMark className="size-4" />Subscribe to <b className="font-extrabold tracking-[0.02em]">PRO</b></button>
                 : <button type="button" role="menuitem" onClick={() => go("/settings/billing")} className={cn(row, "text-grey-700")}><IrisMark className="size-4" />Plan and billing</button>}
-              <button type="button" role="menuitem" onClick={() => go("/feedback/new")} className={cn(row, "text-grey-700")}><I.Information className="text-grey-300" />Need help?</button>
+              <button type="button" role="menuitem" onClick={() => go("/feedback/new")} className={cn(row, "text-grey-700")}><I.Information />Need help?</button>
+              <button type="button" role="menuitem" onClick={() => go("/terms")} className={cn(row, "text-grey-700")}><I.Document3 />Terms</button>
             </div>
             <div className="h-px bg-grey-50" />
             <button type="button" role="menuitem" onClick={() => { setOpen(false); logout(); }} className={cn(row, "text-red-600")}><I.Exit />Log out</button>
             <ReviewControls />
-            <div className="ts-2xs px-2 py-1 text-grey-400">v1.5.69 · <Link to="/terms" className="underline decoration-grey-200 underline-offset-2 hover:text-grey-600">Terms &amp; Conditions</Link></div>
           </motion.div>
         )}
       </AnimatePresence>

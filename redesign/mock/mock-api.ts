@@ -2,6 +2,7 @@
 // Nothing here touches the real backend; state lives in memory and resets on restart.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as F from "./fixtures.ts";
+import { improve, livePage, liveSession, resetLive, withinSalary, withLiveEdits } from "./mock-extras.ts";
 
 type DataState = "filled" | "empty" | "loading";
 type Session = "loggedOut" | "needsResume" | "needsProfile" | "complete";
@@ -13,6 +14,8 @@ const lab = {
   session: "complete" as Session,
   afterLogin: "complete" as Session,
   latency: 450,
+  // Who signed up, so onboarding greets them by name. Null = Ada, the demo account.
+  who: null as null | { firstName: string; lastName: string; email: string },
 };
 
 let db = seed("filled");
@@ -52,7 +55,7 @@ const streams = new Set<ServerResponse>();
 
 function user() {
   return {
-    ...F.baseUser,
+    ...F.baseUser, ...lab.who,
     isResumeOnboardingComplete: lab.session === "needsProfile" || lab.session === "complete",
     isOnboardingComplete: lab.session === "complete",
   };
@@ -83,7 +86,7 @@ function page<T>(rows: T[], q: URLSearchParams) {
 const like = (s: string, q: string | null) => !q || s.toLowerCase().includes(q.toLowerCase());
 
 // Requests that always answer, so the shell can still move between screens while "loading".
-const alwaysAnswer = new Set(["GET /me", "POST /login", "POST /signup", "POST /logout", "POST /demo-login", "GET /lab-data", "POST /lab-data"]);
+const alwaysAnswer = new Set(["GET /me", "POST /login", "POST /signup", "POST /auth/google", "POST /logout", "POST /demo-login", "GET /lab-data", "POST /lab-data"]);
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   const p = url.pathname.replace(/^\/__mock/, "") || "/";
@@ -106,14 +109,29 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   const body = m === "GET" || m === "DELETE" ? {} : await readBody(req);
+
+  // ---- proposed: watch an application live and step in. Answered without the fake latency, since it's polled.
+  const lv = p.match(/^\/jobs\/([^/]+)\/live$/) ?? p.match(/^\/live-page\/([^/]+)$/);
+  if (lv) {
+    const j = db.jobs.find((x) => x.id === decodeURIComponent(lv[1]));
+    if (!j) return send(res, 404, { error: "That application isn't here any more." });
+    if (p.startsWith("/live-page")) { res.setHeader("Content-Type", "text/html"); return res.end(livePage(j)); }
+    return send(res, 200, { data: liveSession(j, m === "POST" ? body : undefined) });
+  }
   await new Promise((r) => setTimeout(r, alwaysAnswer.has(key) ? 120 : lab.latency));
 
   // ---- auth
   if (key === "GET /me") return lab.session === "loggedOut" ? send(res, 401, { error: "unauthorized" }) : send(res, 200, { data: user() });
   if (key === "POST /login") { lab.session = lab.afterLogin; lab.afterLogin = "complete"; return send(res, 200, { data: user() }); }
-  if (key === "POST /signup") { lab.afterLogin = "needsResume"; return send(res, 201, { message: "ok" }); }
+  // A new account starts with nothing in it, whatever sample data the lab was showing.
+  if (key === "POST /signup") { fresh({ firstName: body.firstName, lastName: body.lastName, email: body.email }); lab.afterLogin = "needsResume"; return send(res, 201, { message: "ok" }); }
+  if (key === "POST /auth/google") {
+    if (body.intent === "signup") { fresh({ firstName: "Ada", lastName: "Okafor", email: "ada.okafor@gmail.com" }); lab.session = "needsResume"; }
+    else { lab.session = lab.afterLogin; lab.afterLogin = "complete"; }
+    return send(res, 200, { data: user() });
+  }
   // Demo sign-in: always a fully set-up account, whatever state the lab was left in.
-  if (key === "POST /demo-login") { lab.session = "complete"; lab.afterLogin = "complete"; return send(res, 200, { data: user() }); }
+  if (key === "POST /demo-login") { lab.who = null; lab.session = "complete"; lab.afterLogin = "complete"; return send(res, 200, { data: user() }); }
   if (key === "GET /lab-data") return send(res, 200, { data: lab.data });
   if (key === "POST /lab-data") {
     if (body.data === "filled" || body.data === "empty") setLab({ data: body.data });
@@ -153,7 +171,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (key === "POST /jobs/search") {
     await new Promise((r) => setTimeout(r, 1200));
     db.history.unshift({ searchQuery: body.searchQuery, location: body.location, dateCutoff: body.dateCutoff, requestedAt: new Date().toISOString() });
-    return send(res, 200, { jobs: db.discovered });
+    return send(res, 200, { jobs: withinSalary(db.discovered, body.salaryMin, body.salaryMax, body.currency) });
   }
   if (key === "GET /jobs/search/history") return send(res, 200, { data: db.history });
 
@@ -179,8 +197,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   if ((mm = p.match(/^\/jobs\/([^/]+)\/user-action\/submit$/))) {
     const j = db.jobs.find((x) => x.id === mm![1]); if (j) { j.status = "queued"; j.updatedAt = new Date().toISOString(); } return send(res, 200, {});
   }
-  if ((mm = p.match(/^\/jobs\/([^/]+)\/live-view$/))) return send(res, 200, { data: { url: "about:blank" } });
-  if ((mm = p.match(/^\/jobs\/([^/]+)\/application-data$/))) return send(res, 200, { data: F.applicationData });
+  if ((mm = p.match(/^\/jobs\/([^/]+)\/live-view$/))) return send(res, 200, { data: { url: `/__mock/live-page/${mm[1]}` } });
+  if ((mm = p.match(/^\/jobs\/([^/]+)\/application-data$/))) return send(res, 200, { data: withLiveEdits(mm[1], F.applicationData) });
   if ((mm = p.match(/^\/jobs\/([^/]+)\/(cancel|retry-application)$/))) {
     const j = db.jobs.find((x) => x.id === mm![1]); if (j) j.status = mm![2] === "cancel" ? "cancelled" : "queued"; return send(res, 200, {});
   }
@@ -213,6 +231,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (mm![2] === "undo") db.jobs = db.jobs.filter((j) => j.id !== `job_${x.id}`);
     return send(res, 200, { data: x });
   }
+  if (key === "POST /answers/improve") { await new Promise((r) => setTimeout(r, 600)); return send(res, 200, { data: improve(body) }); }
   if (key === "GET /answers") return send(res, 200, { data: db.answers });
   if (key === "POST /answers") {
     const a = { id: `an_${Date.now()}`, source: "you", usedCount: 0, lastUsedAt: null, ...body };
@@ -321,9 +340,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   send(res, 404, { error: `lab mock has no handler for ${key}` });
 }
 
+function fresh(who: typeof lab.who) { lab.who = who; db = seed("empty"); lab.data = "empty"; resetLive(); }
 function setLab(patch: Partial<typeof lab>) {
   if (patch.data && patch.data !== lab.data) {
-    db = seed(patch.data);
+    db = seed(patch.data); resetLive();
     for (const r of hanging) r.destroy();
     hanging.clear();
   }

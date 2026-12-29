@@ -140,6 +140,13 @@ export const coverLetters = [
   };
 });
 
+// Proposed: the salary from the posting (low, high, currency). Not every posting lists one.
+const PAY: Record<string, [number, number, string]> = {
+  Linear: [130000, 165000, "USD"], Raycast: [95000, 120000, "EUR"], Vercel: [140000, 180000, "USD"], Wise: [75000, 92000, "GBP"],
+  Arc: [150000, 190000, "USD"], Stripe: [90000, 125000, "GBP"], Mercury: [140000, 170000, "USD"], Andela: [60000, 75000, "USD"],
+};
+const SIGN: Record<string, string> = { USD: "$", EUR: "€", GBP: "£" };
+const payText = (p?: [number, number, string]) => (p ? `${SIGN[p[2]]}${p[0] / 1000}k – ${SIGN[p[2]]}${p[1] / 1000}k` : null);
 export const discoveredJobs = [
   ["Senior Product Designer", "Linear", 1, false],
   ["Product Designer", "Raycast", 1, false],
@@ -153,6 +160,8 @@ export const discoveredJobs = [
   ["Lead Designer", "Chipper Cash", 7, false],
 ].map(([title, companyName, d, applied]) => ({
   title,
+  pay: PAY[String(companyName)] ?? null,
+  salary: payText(PAY[String(companyName)]),
   url: jobUrl(String(companyName), String(title).toLowerCase().replace(/\W+/g, "-")),
   companyName,
   datePosted: daysAgo(d as number),
@@ -329,12 +338,14 @@ export const autopilot = {
   resumeId: "res_01",
   pickBestResume: true,
   skipOnResumeGap: true,
+  emailWhen: "always" as "always" | "needed" | "off",
   targets: {
     titles: ["Product Designer", "Senior Product Designer", "UX Designer"],
     locations: ["Remote", "London, United Kingdom", "Lagos, Nigeria"],
     arrangements: ["remote", "hybrid"],
     seniority: ["mid", "senior"],
     salaryFloor: 90000,
+    salaryMax: 160000,
     currency: "USD",
     postedWithinDays: 14,
     needsSponsorship: true,
@@ -344,7 +355,7 @@ export const autopilot = {
 };
 export const emptyAutopilot = {
   ...autopilot, enabled: false, todayCount: 0, lastRunAt: null, nextRunAt: null, resumeId: null, pickBestResume: true, skipOnResumeGap: false,
-  targets: { titles: [], locations: [], arrangements: [], seniority: [], salaryFloor: null, currency: "USD", postedWithinDays: 14, needsSponsorship: false, excludeCompanies: [], excludeKeywords: [] },
+  targets: { titles: [], locations: [], arrangements: [], seniority: [], salaryFloor: null, salaryMax: null, currency: "USD", postedWithinDays: 14, needsSponsorship: false, excludeCompanies: [], excludeKeywords: [] },
 };
 
 type Reason = { kind: "good" | "warn" | "bad"; text: string };
@@ -365,7 +376,7 @@ const m = (title: string, company: string, fit: number, location: string, arrang
 });
 export const matches = [
   m("Product Designer", "Raycast", 94, "Remote (Europe)", "remote", "€95k – €120k", 0,
-    [{ kind: "good", text: "Title matches “Product Designer”" }, { kind: "good", text: "Remote, within your time zones" }, { kind: "good", text: "Salary above your $90k floor" }, { kind: "good", text: "Figma, prototyping and design systems are all on your resume" }],
+    [{ kind: "good", text: "Title matches “Product Designer”" }, { kind: "good", text: "Remote, within your time zones" }, { kind: "good", text: "Salary inside your range" }, { kind: "good", text: "Figma, prototyping and design systems are all on your resume" }],
     "Own end-to-end flows in a keyboard-first productivity app. Small team, ships weekly."),
   m("Product Designer, Payments", "Wise", 89, "London, UK", "hybrid", "£75k – £92k", 1,
     [{ kind: "good", text: "Fintech, like 3 of your last 4 roles" }, { kind: "good", text: "London is one of your locations" }, { kind: "good", text: "Offers visa sponsorship" }, { kind: "warn", text: "Hybrid, 2 days in office" }],
@@ -374,13 +385,13 @@ export const matches = [
     [{ kind: "good", text: "Senior level matches your 7 years" }, { kind: "good", text: "Lagos is one of your locations" }, { kind: "warn", text: "Salary isn't listed" }],
     "Lead research and UX for merchant banking tools across Africa."),
   m("Product Designer", "Mercury", 81, "Remote (US)", "remote", "$140k – $170k", 3,
-    [{ kind: "good", text: "Salary well above your floor" }, { kind: "good", text: "Remote" }, { kind: "warn", text: "US time zones only" }, { kind: "warn", text: "Asks for US work authorization" }],
+    [{ kind: "good", text: "Salary at the top of your range" }, { kind: "good", text: "Remote" }, { kind: "warn", text: "US time zones only" }, { kind: "warn", text: "Asks for US work authorization" }],
     "Banking for startups. Work on onboarding and the treasury dashboard."),
   m("Brand & Product Designer", "Arc", 74, "New York, US", "in_office", "$150k – $190k", 4,
     [{ kind: "good", text: "Strong portfolio fit: visual and product work" }, { kind: "bad", text: "In office, New York only" }, { kind: "warn", text: "Half the role is brand work" }],
     "Shape the look and feel of a browser, from marketing pages to in-product UI."),
   m("UX Designer", "Andela", 71, "Remote (Africa)", "remote", "$60k – $75k", 5,
-    [{ kind: "good", text: "Remote" }, { kind: "bad", text: "Top of range is below your $90k floor" }, { kind: "warn", text: "Mid level; you're senior" }],
+    [{ kind: "good", text: "Remote" }, { kind: "bad", text: "Pays less than your $90k minimum" }, { kind: "warn", text: "Mid level; you're senior" }],
     "Design talent-matching tools connecting engineers with global companies."),
   m("Lead Designer", "Chipper Cash", 68, "Remote", "remote", null, 6,
     [{ kind: "good", text: "Fintech" }, { kind: "warn", text: "Lead role; asks for people management" }, { kind: "warn", text: "Salary isn't listed" }],

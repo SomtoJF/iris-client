@@ -9,9 +9,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { TextMorph } from "torph/react";
 import { Link } from "react-router";
 import { PLANS, type Interval } from "@/components/billing";
+import { IntervalTabs, PlanCard } from "./plans";
 import { Rise } from "@/ui";
 import type { Match, MailMessage } from "@/lib/api";
-import { APP_STATUS, cn, Detail, interviewFormat, IrisMark, LinkPill, Logo, MAIL, Pill, Tabs } from "./ui";
+import { APP_STATUS, cn, Detail, interviewFormat, IrisMark, LinkPill, Logo, MAIL, Pill } from "./ui";
 import Matches, { Confidence } from "./Matches";
 import Inbox from "./Inbox";
 import Schedule from "./Schedule";
@@ -561,20 +562,12 @@ export function PricingSection({ id, className }: { id?: string; className?: str
     <section id={id} className={cn("mx-auto max-w-[1200px] scroll-mt-20 px-5 pt-36 sm:px-8", className)}>
       <Head title="Start free. Upgrade when it's working." lead="Only applications that actually get submitted count toward your limit. Cancel any time." />
       <Rise>
-        <Tabs value={interval} onChange={setIv} tabs={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly · 2 months free" }]} />
+        <IntervalTabs value={interval} onChange={setIv} />
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-[repeat(3,minmax(0,1fr))]">
           {PLANS.map((p) => {
-            const monthly = interval === "year" ? Math.round(p.price.year / 12) : p.price.month;
             const pro = p.id === "pro";
-            return (
-              <div key={p.id} className={cn("flex flex-col gap-4 rounded-[16px] border p-5", pro ? "border-purple-300 bg-purple-50/40" : "border-grey-100 bg-white")}>
-                <div className="flex items-center gap-2"><span className="ts-md-bold text-grey-900">{p.name}</span>{pro && <Pill tone="purple">Most picked</Pill>}</div>
-                <div><span className="ts-title tabular-nums text-grey-900">${monthly}</span><span className="ts-sm text-grey-400"> / month</span></div>
-                <p className="ts-sm text-grey-500">{p.blurb}</p>
-                <ul className="flex flex-col gap-2">{p.features.map((f) => <li key={f} className="ts-sm flex gap-2 text-grey-600"><I.CheckFill className="mt-0.5 size-4 shrink-0 text-green-600" />{f}</li>)}</ul>
-                <Link to="/signup" className={cn(pro ? DARK : OUTLINE, "mt-auto w-full")}>{p.id === "free" ? "Start free" : `Start with ${p.name}`}</Link>
-              </div>
-            );
+            return <PlanCard key={p.id} plan={p} interval={interval} on={pro} tag={pro ? <Pill tone="purple" className="!bg-white">Most picked</Pill> : undefined}
+              action={<Link to="/signup" className={cn(DARK, "w-full", !pro && "!bg-grey-50 !text-grey-900 hover:!bg-grey-100")}>{p.id === "free" ? "Start free" : `Start with ${p.name}`}</Link>} />;
           })}
         </div>
       </Rise>

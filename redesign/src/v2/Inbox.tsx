@@ -125,7 +125,7 @@ export default function Inbox() {
                       </label>
                     : <ToolButton label="Search" onClick={() => setSearching(true)}><I.Search /></ToolButton>}
                   <Menu align="end" className="w-[220px]" trigger={({ toggle }) => (
-                    <button type="button" onClick={toggle} className={cn("ts-sm flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 px-3 text-grey-600 hover:bg-grey-25 [&_svg]:size-4 [&_svg]:text-grey-500", kind && "bg-grey-50")}>
+                    <button type="button" onClick={toggle} className={cn("ts-sm flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 px-3 text-grey-600 hover:bg-grey-25 [&_svg]:size-4", kind && "bg-grey-50")}>
                       <I.Filter />{kind ? MAIL[kind].label : "Filter"}<I.Down />
                     </button>
                   )}>

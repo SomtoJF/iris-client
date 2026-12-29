@@ -8,6 +8,7 @@ import { inFlight, needsYou } from "@/lib/status";
 import { ApplyButton } from "./Shell";
 import { Columns, weekRange, type Column } from "./charts";
 import { ago, AutopilotStrip, Btn, Chip, cn, interviewFormat, IrisMark, JobTitle, Logo, Page, Shimmer, Square, StatusPill } from "./ui";
+import { Select } from "./select";
 import * as I from "./icons";
 
 const DAY = 864e5;
@@ -131,13 +132,7 @@ export default function Overview() {
       <section className="flex flex-col gap-6">
         <div className="flex items-center justify-between gap-6">
           <h2 className="ts-sm text-grey-500">This {days === 7 ? "week" : "period"} in applications</h2>
-          <label className="ts-sm relative inline-flex h-8 items-center rounded-[10px] border border-grey-100 bg-white text-grey-900 transition-colors hover:bg-grey-25">
-            <select value={range} onChange={(e) => setRange(+e.target.value)} aria-label="Range"
-              className="h-full cursor-pointer appearance-none rounded-[10px] bg-transparent pl-2.5 pr-8 outline-none">
-              {RANGES.map((r, i) => <option key={r.days} value={i}>{r.label}</option>)}
-            </select>
-            <I.Down className="pointer-events-none absolute right-2.5 size-4 text-grey-500" />
-          </label>
+          <Select look="small" align="end" label="Range" value={String(range)} onChange={(v) => setRange(+v)} options={RANGES.map((r, i) => ({ value: String(i), label: r.label }))} />
         </div>
 
         {jobs.isPending ? <div className="grid gap-2"><Shimmer className="h-7 w-3/4" /><Shimmer className="h-7 w-2/3" /></div> : (

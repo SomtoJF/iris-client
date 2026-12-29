@@ -1,12 +1,15 @@
 // Form pieces for the settings-style pages (Autopilot, Answer bank, Find jobs, Settings).
 // Same language as the rest of v2: r10 corners, Grey/100 borders, 38px controls (the toolbar height),
 // ts-sm text, Grey/400 placeholders, Purple focus.
-import { useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/ui";
+import { FIELD } from "./select";
 import * as I from "./icons";
 
-export const FIELD = "ts-sm w-full rounded-[10px] border border-grey-100 bg-white text-grey-900 outline-none transition-[border-color,box-shadow] placeholder:text-grey-400 hover:border-grey-200 focus:border-purple-300 focus:ring-[3px] focus:ring-purple-50 disabled:opacity-50 aria-[invalid=true]:border-red-300 aria-[invalid=true]:focus:ring-red-50";
+export { DateInput, Select } from "./select";
+
+export { FIELD };
 
 export function Input({ className, icon, ...p }: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode }) {
   if (!icon) return <input {...p} className={cn(FIELD, "h-[38px] px-3", className)} />;
@@ -19,15 +22,6 @@ export function Input({ className, icon, ...p }: InputHTMLAttributes<HTMLInputEl
 }
 export const Textarea = ({ className, ...p }: TextareaHTMLAttributes<HTMLTextAreaElement>) =>
   <textarea {...p} className={cn(FIELD, "min-h-24 resize-y px-3 py-2", className)} />;
-
-export function Select({ className, children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <span className={cn("relative block", className)}>
-      <select {...p} className={cn(FIELD, "h-[38px] cursor-pointer appearance-none pl-3 pr-9")}>{children}</select>
-      <I.Down className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-grey-500" />
-    </span>
-  );
-}
 
 /** Free text that turns into chips on Enter or comma. Backspace on an empty input removes the last one. */
 export function TagInput({ value, onChange, placeholder, label }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string; label: string }) {
@@ -93,18 +87,34 @@ export function Range({ value, onChange, min, max, step = 1, label, format }: { 
   );
 }
 
-/** A settings block: bold title, one line of why, then rows. */
-export function Section({ title, lead, children, className }: { title: string; lead?: ReactNode; children: ReactNode; className?: string }) {
+/** Section heading (Figma "How much Iris decides"): title, then one Grey/400 line. Nothing under it. */
+export function Head({ title, lead, className }: { title: ReactNode; lead?: ReactNode; className?: string }) {
   return (
-    <section className={cn("flex flex-col gap-4", className)}>
-      <div className="flex flex-col gap-1 border-b border-grey-50 pb-3">
-        <h2 className="ts-md-bold text-grey-900">{title}</h2>
-        {lead && <p className="ts-sm text-grey-500">{lead}</p>}
-      </div>
-      <div className="flex flex-col gap-5">{children}</div>
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <h2 className="ts-md-bold text-grey-900">{title}</h2>
+      {lead && <p className="ts-sm text-pretty text-grey-400">{lead}</p>}
+    </div>
+  );
+}
+/** A settings block: heading, then its content. `split` puts the heading in a left column, like the rows in Preferences.
+ *  Blocks on one page are set apart by a hairline (`Blocks`), as on Decision & Limits. */
+export function Section({ title, lead, children, className, split }: { title: string; lead?: ReactNode; children: ReactNode; className?: string; split?: boolean }) {
+  return (
+    <section className={cn(split ? "grid gap-x-10 gap-y-5 lg:grid-cols-[240px_minmax(0,1fr)]" : "flex flex-col gap-5", className)}>
+      <Head title={title} lead={lead} />
+      <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </section>
   );
 }
+export const Blocks = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-8 [&>*+*]:border-t [&>*+*]:border-grey-50 [&>*+*]:pt-8">{children}</div>;
+
+/** The filled card behind everything that would otherwise need a border. r24, 24px. Grey/25 at rest, Purple/50 when it's the one in use. */
+export const card = (on?: boolean) => cn("rounded-[24px] p-6 max-md:rounded-[20px] max-md:p-5", on ? "bg-purple-50" : "bg-grey-25");
+
+/** The blue note: something worth knowing about what's on screen. */
+export const Note = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <p className={cn("ts-sm flex items-start gap-2 rounded-[10px] bg-sky-50 px-3 py-2.5 text-sky-700 [&_a]:underline [&_a]:decoration-sky-400 [&_a]:underline-offset-4 [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0", className)}><I.Bulb /><span>{children}</span></p>
+);
 /** Label and hint on the left (240px), control on the right. Stacks below md. The panel Detail row, scaled up for forms. */
 export function Row({ label, hint, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
   return (
