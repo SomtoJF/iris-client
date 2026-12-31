@@ -306,15 +306,28 @@ function orderJobs(jobs: DiscoveredJob[], viewKey: string) {
     .map((job) => ({
       job,
       unverified: Number(Boolean(job.locationUnverified)),
+      employerSite: Number(isEmployerSite(job)),
       rank: jobOrderRank(JSON.stringify([viewKey, job.url])),
     }))
     .sort(
       (first, second) =>
         first.unverified - second.unverified ||
+        second.employerSite - first.employerSite ||
         first.rank - second.rank ||
         first.job.url.localeCompare(second.job.url),
     )
     .map(({ job }) => job);
+}
+
+function isEmployerSite(job: DiscoveredJob) {
+  const domain = job.companyDomain?.toLowerCase().replace(/^www\./, "");
+  if (!domain) return false;
+  try {
+    const host = new URL(job.url).hostname.toLowerCase();
+    return host === domain || host.endsWith(`.${domain}`);
+  } catch {
+    return false;
+  }
 }
 
 function ResultRow({
