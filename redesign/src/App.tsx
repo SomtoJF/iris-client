@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { UpgradeProvider } from "./components/billing";
+import { UpgradeModal } from "./v2/plans";
 import { RequireApp, RequireOnboarding } from "./lib/session";
 import { Demo } from "./pages/auth/Auth";
 import Privacy from "./pages/marketing/Privacy";
@@ -12,6 +13,7 @@ import V2Shell from "./v2/Shell";
 import V2Overview from "./v2/Overview";
 import V2Matches from "./v2/Matches";
 import V2Applications from "./v2/Applications";
+import V2Live from "./v2/Live";
 import V2Inbox from "./v2/Inbox";
 import V2Schedule from "./v2/Schedule";
 import V2Autopilot from "./v2/Autopilot";
@@ -26,7 +28,7 @@ function ToFeedbackPanel() { const { id = "new" } = useParams(); return <Navigat
 
 export default function App() {
   return (
-    <UpgradeProvider>
+    <UpgradeProvider sheet={UpgradeModal}>
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/demo" element={<Demo />} />
@@ -48,6 +50,7 @@ export default function App() {
           <Route path="/dashboard" element={<V2Overview />} />
           <Route path="/job-search" element={<V2JobSearch />} />
           <Route path="/applications" element={<V2Applications />} />
+          <Route path="/applications/:id/live" element={<V2Live />} />
           <Route path="/matches" element={<V2Matches />} />
           <Route path="/inbox" element={<V2Inbox />} />
           <Route path="/interviews" element={<Navigate to="/schedule" replace />} />

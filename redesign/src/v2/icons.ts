@@ -54,6 +54,7 @@ export {
   MapPinRegular as MapPin,
   FileCheckRegular as FileCheck,
   SendRegular as SendIcon,
+  BankCardRegular as Wallet,
   PlusRegular as PlusIcon,
   Pencil2AIRegular as PencilAI,
   FileSearchRegular as FileSearch,

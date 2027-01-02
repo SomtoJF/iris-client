@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "@/ui/icons";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { createContext, useContext, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import { api, type Billing, type PlanId } from "@/lib/api";
-import { Button, cn, Pill, Segmented, Sheet } from "@/ui";
+import { Button, cn, Pill } from "@/ui";
 
 export type Interval = "month" | "year";
 export interface Plan { id: PlanId; name: string; price: { month: number; year: number }; blurb: string; limit: number; features: string[] }
@@ -34,7 +33,8 @@ export function useHasPlan(need: PlanId) {
 const Ctx = createContext<(reason?: { need: PlanId; why: string }) => void>(() => {});
 export const useUpgrade = () => useContext(Ctx);
 
-export function UpgradeProvider({ children }: { children: ReactNode }) {
+type SheetProps = { open: boolean; need: PlanId; why: string; onClose: () => void };
+export function UpgradeProvider({ children, sheet: UpgradeSheet }: { children: ReactNode; sheet: ComponentType<SheetProps> }) {
   const [state, setState] = useState<{ need: PlanId; why: string } | null>(null);
   return (
     <Ctx.Provider value={(r) => setState(r ?? { need: "pro", why: "" })}>
@@ -77,29 +77,6 @@ export function useChangePlan() {
     mutationFn: (p: { plan: PlanId; interval: Interval }) => api.changePlan(p.plan, p.interval),
     onSuccess: (b: Billing) => { qc.setQueryData(["billing"], b); toast.success(b.plan === "free" ? "You're on Free from the end of this period" : `You're on ${planName(b.plan)}. Thanks for upgrading.`); },
   });
-}
-
-function UpgradeSheet({ open, need, why, onClose }: { open: boolean; need: PlanId; why: string; onClose: () => void }) {
-  const billing = useBilling();
-  const change = useChangePlan();
-  const [interval, setIv] = useState<Interval>("month");
-  const options = PLANS.filter((p) => rank[p.id] >= rank[need] && p.id !== "free");
-  return (
-    <Sheet open={open} onClose={onClose} title="Upgrade" width={560}>
-      <div className="grid gap-5 p-5">
-        {why && <p className="rounded-xl bg-iris-soft/60 px-4 py-3 text-[14px] text-iris-ink">{why}</p>}
-        <Segmented value={interval} onChange={setIv} className="justify-self-start" options={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly · 2 months free" }]} />
-        <div className={cn("grid gap-3", options.length > 1 && "sm:grid-cols-2")}>
-          {options.map((p) => (
-            <PlanCard key={p.id} plan={p} interval={interval} current={billing.data?.plan === p.id} highlight={p.id === "pro" || options.length === 1}
-              loading={change.isPending && change.variables?.plan === p.id}
-              onPick={() => change.mutate({ plan: p.id, interval }, { onSuccess: onClose })} />
-          ))}
-        </div>
-        <p className="text-[12.5px] text-ink/45">Lab build: choosing a plan switches it straight away; no card is charged. In production this opens checkout. <Link to="/settings/billing" onClick={onClose} className="underline">Compare every plan</Link></p>
-      </div>
-    </Sheet>
-  );
 }
 
 /** Applications used this period. Shown in the sidebar and on Settings → Plan. */

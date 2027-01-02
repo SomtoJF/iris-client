@@ -41,7 +41,16 @@ export interface CoverLetter {
   id: string; companyName: string; jobTitle: string; jobDescription: string; coverLetterPreview: string;
   coverLetter?: string; url: string; resumeId: string; status: "processing" | "ready" | "failed"; createdAt: string;
 }
-export interface DiscoveredJob { title: string; url: string; companyName: string; datePosted: string; applied: boolean }
+export interface DiscoveredJob {
+  title: string; url: string; companyName: string; datePosted: string; applied: boolean;
+  /** Proposed: the pay on the posting, ready to show. Null when it isn't listed. */ salary?: string | null;
+}
+/** Proposed: a running application you can watch and step into. The picture itself comes from the existing `/jobs/:id/live-view`. */
+export interface LiveSession {
+  state: "filling" | "review" | "sent"; control: "iris" | "you"; askFirst: boolean; current: number; sendIn: number | null;
+  notes: { text: string; at: string }[]; fields: { label: string; value: string; by: "iris" | "you" | null; long: boolean }[];
+}
+export type LiveAction = { action: "take" | "return" | "send" } | { action: "ask"; on: boolean } | { action: "note"; text: string } | { action: "field"; index: number; value: string };
 export interface SearchEntry { searchQuery: string; location: string; dateCutoff: string | null; requestedAt: string }
 export interface Profile {
   id?: string; firstName: string; lastName: string; email: string; phone: string; address: string; city: string;
@@ -87,9 +96,12 @@ export interface Autopilot {
   pickBestResume: boolean;
   /** Proposed: don't apply when no resume covers what the role asks for (it stays in Matches with the gap). */
   skipOnResumeGap: boolean;
+  /** Proposed: email a summary when a session finishes, always or only when something is waiting on you. */
+  emailWhen: "always" | "needed" | "off";
   targets: {
     titles: string[]; locations: string[]; arrangements: Arrangement[]; seniority: Seniority[];
-    salaryFloor: number | null; currency: string; postedWithinDays: number; needsSponsorship: boolean;
+    /** The salary range. `salaryMax` is proposed; either end can be empty. */
+    salaryFloor: number | null; salaryMax: number | null; currency: string; postedWithinDays: number; needsSponsorship: boolean;
     excludeCompanies: string[]; excludeKeywords: string[];
   };
 }
@@ -139,6 +151,8 @@ const qs = (o: Record<string, string | number | undefined | null>) =>
 export const api = {
   me: () => call<{ data: User }>("/me").then((r) => r.data),
   login: (b: { email: string; password: string }) => call("/login", { method: "POST", json: b }),
+  /** Proposed: Google sign-in. In production this is a redirect to Google; the account comes back with the name and email on it. */
+  google: (intent: "signup" | "login") => call("/auth/google", { method: "POST", json: { intent } }),
   signup: (b: { firstName: string; lastName: string; email: string; password: string }) => call("/signup", { method: "POST", json: b }),
   labData: () => call<{ data: "filled" | "empty" | "loading" }>("/lab-data"),
   setLabData: (data: "filled" | "empty") => call<{ data: "filled" | "empty" | "loading" }>("/lab-data", { method: "POST", json: { data } }),
@@ -162,18 +176,22 @@ export const api = {
 
   jobs: (p: { page: number; limit: number; search?: string; status?: AppStatus; responseStatus?: ResponseStatus }) =>
     call<{ data: Page<JobApplication> }>(`/jobs?${qs({ page: p.page, limit: p.limit, search: p.search, status: p.status, response_status: p.responseStatus })}`).then((r) => r.data),
+  /** `resumeId` "auto" (proposed `pickBestResume`): Iris compares the posting with every resume and sends the closest. */
   apply: (url: string, resumeId?: string, posting?: { jobTitle?: string; companyName?: string; jobDescription?: string }) =>
-    call("/jobs/apply", { method: "POST", json: { url, resumeId, ...posting } }),
+    call("/jobs/apply", { method: "POST", json: { url, resumeId: resumeId === "auto" ? undefined : resumeId, pickBestResume: resumeId === "auto", ...posting } }),
   patchJob: (id: string, b: { responseStatus?: ResponseStatus }) => call(`/jobs/${id}`, { method: "PATCH", json: b }),
   cancelJob: (id: string, reason?: string) => call(`/jobs/${id}/cancel`, { method: "POST", json: { reason: reason || null } }),
   retryJob: (id: string) => call(`/jobs/${id}/retry-application`, { method: "POST", json: {} }),
   deleteJob: (id: string) => call(`/jobs/${id}`, { method: "DELETE" }),
   applicationData: (id: string) => call<{ data: ApplicationData }>(`/jobs/${id}/application-data`).then((r) => r.data),
+  liveView: (id: string) => call<{ data: { url: string } }>(`/jobs/${id}/live-view`).then((r) => r.data),
+  live: (id: string) => call<{ data: LiveSession }>(`/jobs/${id}/live`).then((r) => r.data),
+  liveAct: (id: string, b: LiveAction) => call<{ data: LiveSession }>(`/jobs/${id}/live`, { method: "POST", json: b }).then((r) => r.data),
   userAction: (id: string) => call<UserAction>(`/jobs/${id}/user-action`),
   submitUserAction: (id: string, actionId: number, values: { field_name: string; value: string }[]) =>
     call(`/jobs/${id}/user-action/submit`, { method: "POST", json: { user_action_id: actionId, values } }),
 
-  search: (b: { searchQuery: string; location: string; dateCutoff: string | null }) =>
+  search: (b: { searchQuery: string; location: string; dateCutoff: string | null; salaryMin?: number | null; salaryMax?: number | null; currency?: string }) =>
     call<{ jobs: DiscoveredJob[] }>("/jobs/search", { method: "POST", json: b }).then((r) => r.jobs ?? []),
   searchHistory: () => call<{ data: SearchEntry[] }>("/jobs/search/history").then((r) => r.data ?? []),
 
@@ -201,6 +219,9 @@ export const api = {
   decideMatch: (id: string, action: "approve" | "skip" | "undo") => call(`/matches/${id}/${action}`, { method: "POST", json: {} }),
   answers: () => call<{ data: Answer[] }>("/answers").then((r) => r.data ?? []),
   addAnswer: (b: { category: string; question: string; answer: string }) => call("/answers", { method: "POST", json: b }),
+  /** Proposed: reword an answer (or build one from short notes) without adding facts. */
+  improveAnswer: (b: { question: string; answer?: string; points?: string[]; style: "clearer" | "shorter" | "formal" }) =>
+    call<{ data: { answer: string; tip: string | null } }>("/answers/improve", { method: "POST", json: b }).then((r) => r.data),
   saveAnswer: (id: string, answer: string) => call(`/answers/${id}`, { method: "PATCH", json: { answer } }),
   deleteAnswer: (id: string) => call(`/answers/${id}`, { method: "DELETE" }),
 

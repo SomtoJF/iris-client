@@ -32,15 +32,15 @@ export const MATCHES = () => [
   match("Product Designer", "Raycast", 94, "Remote (Europe)", "remote", "€95k – €120k", 0, [{ kind: "good", text: "Title matches “Product Designer”" }, { kind: "good", text: "Remote, within your time zones" }], "Own end-to-end flows in a keyboard-first productivity app."),
   match("Product Designer, Payments", "Wise", 89, "London, UK", "hybrid", "£75k – £92k", 1, [{ kind: "good", text: "Fintech, like 3 of your last 4 roles" }, { kind: "warn", text: "Hybrid, 2 days in office" }], "Design cross-border payment flows."),
   match("Senior UX Designer", "Moniepoint", 86, "Lagos, Nigeria", "hybrid", null, 2, [{ kind: "good", text: "Senior level matches your 7 years" }, { kind: "warn", text: "Salary isn't listed" }], "Lead research and UX for merchant banking tools."),
-  match("Product Designer", "Mercury", 81, "Remote (US)", "remote", "$140k – $170k", 3, [{ kind: "good", text: "Salary well above your floor" }, { kind: "warn", text: "US time zones only" }], "Banking for startups."),
+  match("Product Designer", "Mercury", 81, "Remote (US)", "remote", "$140k – $170k", 3, [{ kind: "good", text: "Salary at the top of your range" }, { kind: "warn", text: "US time zones only" }], "Banking for startups."),
   match("Brand & Product Designer", "Arc", 74, "New York, US", "in_office", "$150k – $190k", 4, [{ kind: "bad", text: "In office, New York only" }], "Shape the look and feel of a browser."),
-  match("UX Designer", "Andela", 71, "Remote (Africa)", "remote", "$60k – $75k", 5, [{ kind: "bad", text: "Top of range is below your $90k floor" }], "Design talent-matching tools."),
+  match("UX Designer", "Andela", 71, "Remote (Africa)", "remote", "$60k – $75k", 5, [{ kind: "bad", text: "Pays less than your $90k minimum" }], "Design talent-matching tools."),
   match("Lead Designer", "Chipper Cash", 68, "Remote", "remote", null, 6, [{ kind: "warn", text: "Lead role; asks for people management" }], "Build and lead a team of four designers."),
 ];
 
 const AUTOPILOT = {
   enabled: true, mode: "review", autoThreshold: 85, dailyLimit: 15, todayCount: 6, nextRunAt: new Date(now + 2 * 36e5).toISOString(), lastRunAt: ago(0, 2), resumeId: "res_01",
-  targets: { titles: ["Product Designer", "Senior Product Designer", "UX Designer"], locations: ["Remote", "London, UK", "Lagos, Nigeria"], arrangements: ["remote", "hybrid"], seniority: ["mid", "senior"], salaryFloor: 90000, currency: "USD", postedWithinDays: 14, needsSponsorship: true, excludeCompanies: [], excludeKeywords: [] },
+  targets: { titles: ["Product Designer", "Senior Product Designer", "UX Designer"], locations: ["Remote", "London, UK", "Lagos, Nigeria"], arrangements: ["remote", "hybrid"], seniority: ["mid", "senior"], salaryFloor: 90000, salaryMax: 160000, currency: "USD", postedWithinDays: 14, needsSponsorship: true, excludeCompanies: [], excludeKeywords: [] },
 };
 
 const link = (company: string, jobTitle: string) => ({ jobId: `job_${company.toLowerCase()}`, companyName: company, jobTitle, url: url(company) });

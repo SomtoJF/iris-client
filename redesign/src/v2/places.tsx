@@ -76,11 +76,6 @@ export function PlaceIcon({ label, className }: { label: string; className?: str
   if (p.code) return <Flag code={p.code} className={className} />;
   return <I.MapPin className={cn("size-4 shrink-0 text-grey-400", className)} />;
 }
-/** The grey note on the right of a place in a suggestion list. */
-export function describePlace(v: string) {
-  const x = place(v);
-  return x.kind === "remote" ? "Work from anywhere" : x.kind === "country" ? "Anywhere in the country" : x.kind === "city" ? "City" : null;
-}
 export const POPULAR_PLACES = ["Remote", "United Kingdom", "United States", "Nigeria", "Germany", "Canada"];
 export const POPULAR_TITLES = ["Product Designer", "Software Engineer", "Product Manager", "Data Analyst", "UX Researcher", "Frontend Engineer"];
 

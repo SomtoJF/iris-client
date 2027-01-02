@@ -292,11 +292,12 @@ export function useMenuKeys(menu: { current: HTMLElement | null }, open: boolean
       else if (e.key === "ArrowUp") { e.preventDefault(); xs[(i - 1 + xs.length) % xs.length].focus(); }
       else if (e.key === "Home") { e.preventDefault(); xs[0].focus(); }
       else if (e.key === "End") { e.preventDefault(); xs[xs.length - 1].focus(); }
-      else if (e.key === "Escape") { e.preventDefault(); close(); back?.focus?.(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); back?.focus?.(); }
       else if (e.key === "Tab") close();
     };
-    document.addEventListener("keydown", key);
-    return () => { cancelAnimationFrame(first); document.removeEventListener("keydown", key); };
+    // Capture: Escape closes the menu before it reaches the dialog or panel the menu sits in.
+    document.addEventListener("keydown", key, true);
+    return () => { cancelAnimationFrame(first); document.removeEventListener("keydown", key, true); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

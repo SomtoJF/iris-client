@@ -191,7 +191,7 @@ export default function Schedule() {
                 )}
                 <ViewSwitch value={layout} onChange={setLayout} options={[{ value: "calendar", label: "Calendar", icon: <I.CalendarView /> }, { value: "list", label: "List", icon: <I.ListView /> }]} />
                 <Menu align="end" className="w-[200px]" trigger={({ toggle }) => (
-                  <button type="button" onClick={toggle} className={cn("ts-sm flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 px-3 text-grey-600 hover:bg-grey-25 [&_svg]:size-4 [&_svg]:text-grey-500", format && "bg-grey-50")}>
+                  <button type="button" onClick={toggle} className={cn("ts-sm flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 px-3 text-grey-600 hover:bg-grey-25 [&_svg]:size-4", format && "bg-grey-50")}>
                     <I.Filter />{format ? FORMAT[format].label : "Filter"}<I.Down />
                   </button>
                 )}>

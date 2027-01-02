@@ -11,6 +11,7 @@ import {
   ago, AutopilotStrip, Btn, category, Check, Chip, cn, Detail, EmptyState, Footer, IconBtn, JobTitle, Logo, Page, PanelHead,
   PanelSection, Rule, Shimmer, SidePanel, Square, Tabs, TableHead, ToolButton, LinkPill, 
 } from "./ui";
+import { Select } from "./select";
 import * as I from "./icons";
 import { PlaceIcon } from "./places";
 
@@ -62,14 +63,9 @@ function MatchResume({ m }: { m: Match }) {
   return (
     <PanelSection title="Resume">
       <div className="flex flex-col gap-2">
-        <label className="ts-sm relative flex h-[38px] items-center gap-2 rounded-[10px] border border-grey-100 pl-3 pr-8 text-grey-900 hover:border-grey-200 [&>svg]:size-4">
-          <span className="flex text-grey-400 [&_svg]:size-4"><I.Document3 /></span>
-          <select aria-label="Resume to send" value={r?.id ?? ""} disabled={!resumes?.length} onChange={(e) => { change.mutate(e.target.value); toast(`Iris will send ${rname(resumes?.find((x) => x.id === e.target.value))}`); }}
-            className="min-w-0 flex-1 cursor-pointer appearance-none truncate bg-transparent outline-none">
-            {resumes?.map((x) => <option key={x.id} value={x.id}>{rname(x)}{x.isActive ? " (default)" : ""}</option>)}
-          </select>
-          <I.Down className="pointer-events-none absolute right-3 text-grey-500" />
-        </label>
+        <Select label="Resume to send" icon={<I.Document3 />} value={r?.id ?? ""} disabled={!resumes?.length} placeholder="No resume yet"
+          onChange={(v) => { change.mutate(v); toast(`Iris will send ${rname(resumes?.find((x) => x.id === v))}`); }}
+          options={(resumes ?? []).map((x) => ({ value: x.id, label: rname(x) }))} />
         <p className="ts-xs text-grey-400">{best ? m.resumeWhy ?? "Closest fit of your resumes" : "Your default. Iris is set to always send it."}</p>
         {m.resumeGap && (
           <p className={cn("ts-xs flex items-start gap-1.5 rounded-[8px] px-2.5 py-2 [&_svg]:mt-px [&_svg]:size-3.5 [&_svg]:shrink-0", held(m) ? "bg-orange-50 text-orange-600" : "bg-grey-25 text-grey-600")}>
@@ -199,13 +195,8 @@ export default function Matches() {
                         <I.Search /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => !q && setSearching(false)} placeholder="Search matches…" className="min-w-0 flex-1 bg-transparent text-grey-900 outline-none placeholder:text-grey-400" />
                       </label>
                     : <ToolButton label="Search" onClick={() => setSearching(true)}><I.Search /></ToolButton>}
-                  <label className="ts-sm relative flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 pl-3 pr-8 text-grey-400 [&_svg]:size-4">
-                    <I.SortAscending />
-                    <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by" className="cursor-pointer appearance-none bg-transparent text-grey-600 outline-none">
-                      <option value="fit">Confidence</option><option value="salary">Salary</option><option value="newest">Newest</option>
-                    </select>
-                    <I.Down className="pointer-events-none absolute right-3" />
-                  </label>
+                  <Select look="tool" align="end" label="Sort by" icon={<I.SortAscending />} value={sort} onChange={(v) => setSort(v as Sort)}
+                    options={[{ value: "fit", label: "Confidence" }, { value: "salary", label: "Salary" }, { value: "newest", label: "Newest" }]} />
                 </>}
               </div>
             </div>

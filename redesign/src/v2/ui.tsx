@@ -3,11 +3,12 @@
 import { MailArt, type ArtName } from "./art";
 import { AnimatePresence, motion } from "motion/react";
 import { TextMorph } from "torph/react";
-import { forwardRef, useId, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { forwardRef, useId, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { logoSrc } from "@/lib/logo";
 import { CompanyName } from "./related";
 import { companyTint } from "@/lib/format";
-import { cn, Menu as BaseMenu } from "@/ui";
+import { cn, useMenuKeys } from "@/ui";
+import { Popup, ROW, RowIcon, Tick } from "./popup";
 import type { AppStatus, MailKind, ResponseStatus } from "@/lib/api";
 import {
   Alert, ArrowRightUp, Search, CheckCircle, CircleDash, CircleDotDashed, Close, CloseCircle, Document2, Loading, MinusCircle, PauseCircle, Phone, Building, LinkIcon,
@@ -320,7 +321,7 @@ export function PanelTabs<T extends string>({ value, onChange, tabs }: { value: 
  *  Sits on the grey-25 surface the panels use for body cards, so it reads as part of the page, not a hole in it. */
 export function EmptyState({ art, title, body, action, className }: { art: ArtName; title: string; body?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-col items-center rounded-[16px] bg-grey-25 px-6 py-16 text-center", className)}>
+    <div className={cn("flex flex-col items-center rounded-[24px] bg-grey-25 px-6 py-16 text-center", className)}>
       <MailArt name={art} className="size-[60px]" />
       <div className="ts-md-bold mt-4 text-grey-900">{title}</div>
       {body && <p className="ts-sm mt-1 max-w-[380px] text-pretty text-grey-500">{body}</p>}
@@ -371,27 +372,38 @@ export function groupBy<T>(xs: T[], key: (x: T) => string) {
   return out;
 }
 
-// ---------- Menus (v2 look: white, Grey/100 border, r16, 4px inset, 32px rows)
-export function Menu({ className, ...p }: ComponentProps<typeof BaseMenu>) {
-  return <BaseMenu {...p} className={cn("w-[220px] !rounded-[16px] border border-grey-100 !p-1 !shadow-[0_12px_32px_-8px_rgba(0,0,0,0.14)]", className)} />;
+// ---------- Menus: rows on the shared floating layer (popup.tsx), so tables and panels never clip them.
+export function Menu({ trigger, children, align, side, className = "w-[220px]" }: {
+  trigger: (p: { open: boolean; toggle: () => void }) => ReactNode; children: (close: () => void) => ReactNode; align?: "start" | "end"; side?: "top" | "bottom"; className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null), list = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null);
+  const close = () => setOpen(false);
+  useMenuKeys(list, open, close, opener);
+  return (
+    <span ref={anchor} className="relative inline-flex">
+      {trigger({ open, toggle: () => { opener.current = document.activeElement as HTMLElement; setOpen((o) => !o); } })}
+      <Popup open={open} anchor={anchor} layer={list} onClose={close} align={align} side={side} className={className} role="menu" cap={560}>
+        <div className="flex min-h-0 flex-col overflow-y-auto">{children(close)}</div>
+      </Popup>
+    </span>
+  );
 }
-/** A menu row. `icon` sits in a 16px slot; pass a Square for reply colours or a tone for status icons. */
-/** A menu row. `removable` is for filters: the chosen row shows an × instead of a check, so it reads as "click to remove". */
+/** A menu row. The icon takes the text's colour (a red row has a red icon). Only colours that carry meaning differ: a reply's
+ *  Square, or a status icon's `tone`, which match the pill in the table. `removable` is for filters: the chosen row goes grey with an ×. */
 export function MenuItem({ children, onClick, active, icon, tone, danger, removable }: { children: ReactNode; onClick: () => void; active?: boolean; icon?: ReactNode; tone?: Tone; danger?: boolean; removable?: boolean }) {
   return (
     <button type="button" role="menuitem" data-active={active || undefined} onClick={onClick}
-      className={cn("ts-sm group/mi flex h-8 w-full items-center gap-2 rounded-[10px] px-2 text-left outline-none transition-colors hover:bg-grey-25 focus-visible:bg-grey-50", active && "bg-grey-25", danger ? "text-red-600" : "text-grey-900")}>
-      {icon && <span className={cn("grid size-4 shrink-0 place-items-center [&_svg]:size-4", tone ? TONE_TEXT[tone] : "text-grey-400")}>{icon}</span>}
+      className={cn(ROW, "group/mi transition-colors hover:bg-grey-50 focus-visible:bg-grey-50", danger ? "text-red-600" : active && removable ? "text-grey-400" : "text-grey-900")}>
+      {icon && <RowIcon className={cn(tone && TONE_TEXT[tone], active && removable && "opacity-50")}>{icon}</RowIcon>}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {active && (removable
-        ? <span aria-label="Remove filter" className="grid size-5 shrink-0 place-items-center rounded-[6px] bg-grey-50 text-grey-500 transition-colors group-hover/mi:bg-grey-100 group-hover/mi:text-grey-900"><svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg></span>
-        : <CheckFillIcon />)}
+        ? <span aria-label="Remove filter" className="grid size-4 shrink-0 place-items-center"><Close className="size-3.5" /></span>
+        : <Tick />)}
     </button>
   );
 }
-const CheckFillIcon = () => <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-grey-900" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
-export const MenuLabel = ({ children }: { children: ReactNode }) => <div className="ts-xs px-2 pb-1 pt-2 text-grey-400">{children}</div>;
-export const MenuRule = () => <div className="-mx-1 my-1 h-px bg-grey-50" />;
+export const MenuRule = () => <div className="my-1 h-px shrink-0 bg-grey-50" />;
 
 // ---------- Where an interview happens. Online ones show the meeting app's own logo, read from the link.
 const APPS: [RegExp, string, string][] = [
