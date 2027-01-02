@@ -16,7 +16,7 @@ export default function SettingsLayout() {
   const items = user?.isAdmin ? [...tabs, { value: "admin", label: "Admin" }] : tabs;
 
   return (
-    <Page title="Settings" className="mx-auto w-full max-w-[1040px] pb-24">
+    <Page title="Settings" className={`mx-auto w-full pb-24 ${tab === "application-profile" ? "max-w-[1100px]" : "max-w-[1040px]"}`}>
       <Tabs value={tab} onChange={(value) => navigate(`/settings/${value}`)} tabs={items} />
       <Outlet />
     </Page>

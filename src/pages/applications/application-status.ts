@@ -6,6 +6,10 @@ export const WRITABLE_REPLIES = ["none", "interviewing", "rejected", "ghosted"] 
 export type WritableReply = typeof WRITABLE_REPLIES[number];
 export type JobStatus = JobApplication["status"];
 
+export function canChangeReply(status: JobStatus): boolean {
+  return status === "applied";
+}
+
 export function isActionable(status: JobStatus): boolean {
   return status === "failed" || status === "cancelled" || status === "halted";
 }

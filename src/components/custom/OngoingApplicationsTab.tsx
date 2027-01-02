@@ -10,25 +10,25 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useRealtimeEvents } from "@/context/RealTimeEventContext";
 import { toast } from "@/hooks/toast";
+import { userActionKey } from "@/hooks/use-user-action";
 import { queryKeys } from "@/querykeyfactory";
 import {
-  fetchAllJobApplications, retryJobApplication, cancelJobApplication, deleteJobApplication,
+  fetchAllJobApplications, retryJobApplication, deleteJobApplication,
   patchJobApplication, type JobApplication, type FetchAllJobApplicationsResponse,
 } from "@/services/job";
 import { fetchResumes, type Resume } from "@/services/resume";
 import { ResumeSelectionPopover } from "./ResumeSelectionPopover";
 import UserActionDialog from "./UserActionDialog";
-import ApplicationLiveViewDialog from "./ApplicationLiveViewDialog";
-import CancelApplicationDialog from "./CancelApplicationDialog";
 import { ApplicationBoard, ApplicationList, FilterMenu } from "@/pages/applications/application-views";
-import { type JobStatus, type WritableReply } from "@/pages/applications/application-status";
+import { canChangeReply, type JobStatus, type WritableReply } from "@/pages/applications/application-status";
 import { JobPanel } from "@/pages/applications/job-panel";
 import { APPLICATIONS_PAGE_SIZE, ResultsError, ResultsFooter, ResultsLoading, ResultsToolbar } from "@/pages/applications/components";
 
 
-export default function OngoingApplicationsTab({ tabs, applyButton }: {
+export default function OngoingApplicationsTab({ tabs, applyButton, visible }: {
   tabs: ReactNode;
   applyButton: ReactNode;
+  visible: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "board" ? "board" : "list";
@@ -48,11 +48,6 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
     null,
   );
   const [openJob, setOpenJob] = useState<JobApplication>();
-  const [liveViewJobId, setLiveViewJobId] = useState<string | null>(null);
-  const [cancelDialogJobId, setCancelDialogJobId] = useState<string | null>(
-    null,
-  );
-  const [isCancelling, setIsCancelling] = useState(false);
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const { addEventListener } = useRealtimeEvents();
@@ -92,6 +87,7 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
   const jobApplications = data?.data ?? [];
   const total = data?.total ?? 0;
   const currentJob = openJob ? jobApplications.find((job) => job.id === openJob.id) ?? openJob : undefined;
+  const openJobId = openJob?.id;
 
   useEffect(() => {
     if (!data || data.data.length || pageIndex === 0) return;
@@ -146,7 +142,8 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
       addEventListener("USER_ACTION_REQUIRED", (data) => {
         toast.info(`Action required for ${data.job_title} at ${data.company_name}`);
         updateJob(data.application_id, { status: "blocked" });
-        setActionDialogJobId(data.application_id);
+        void queryClient.invalidateQueries({ queryKey: userActionKey(data.application_id), exact: true });
+        if (data.application_id !== openJobId) setActionDialogJobId(data.application_id);
       }),
       addEventListener("APPLICATION_CANCELLED", (data) => {
         toast.info(`Application for ${data.jobTitle} at ${data.companyName} was cancelled`);
@@ -154,7 +151,7 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
       }),
     ];
     return () => unsubscribe.forEach((close) => close());
-  }, [addEventListener, patchJobs, queryClient]);
+  }, [addEventListener, openJobId, patchJobs, queryClient]);
 
   function removeSelectedIds(ids: string[]) {
     const idSet = new Set(ids);
@@ -238,23 +235,6 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
     });
   }
 
-  async function handleConfirmCancel(reason: string) {
-    if (!cancelDialogJobId) return;
-    setIsCancelling(true);
-    try {
-      await cancelJobApplication(cancelDialogJobId, reason || undefined);
-      toast.success("Application cancellation initiated");
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.jobApplication.lists(),
-      });
-    } catch {
-      toast.error("Failed to cancel application");
-    } finally {
-      setIsCancelling(false);
-      setCancelDialogJobId(null);
-    }
-  }
-
   function handleStatusFilterChange(status?: JobStatus) {
     setStatusFilter(status);
     setPageIndex(0);
@@ -266,8 +246,9 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
   }
 
   async function handleResponseStatusChange(id: string, responseStatus: WritableReply) {
-    const previous = (jobApplications.find((job) => job.id === id) ?? (currentJob?.id === id ? currentJob : undefined))?.responseStatus;
-    if (!previous || previous === responseStatus || updatingResponseStatusIds.has(id)) return;
+    const job = jobApplications.find((job) => job.id === id) ?? (currentJob?.id === id ? currentJob : undefined);
+    if (!job || !canChangeReply(job.status) || !job.responseStatus || job.responseStatus === responseStatus || updatingResponseStatusIds.has(id)) return;
+    const previous = job.responseStatus;
 
     setUpdatingResponseStatusIds((ids) => new Set(ids).add(id));
     await queryClient.cancelQueries({ queryKey: queryKeys.jobApplication.lists() });
@@ -418,16 +399,13 @@ export default function OngoingApplicationsTab({ tabs, applyButton }: {
           </div>
         </Page>
       </div>
-      <ResponsivePanel open={!!currentJob} label="Application details" onClose={() => setOpenJob(undefined)}>
+      <ResponsivePanel open={visible && !!currentJob} label="Application details" onClose={() => setOpenJob(undefined)}>
         {currentJob && <JobPanel key={currentJob.id} app={currentJob} savingReply={updatingResponseStatusIds.has(currentJob.id)}
           retrying={retryingIds.has(currentJob.id)} onClose={() => setOpenJob(undefined)} onReplyChange={handleResponseStatusChange}
-          onResolve={() => setActionDialogJobId(currentJob.id)} onRetry={() => void retryApplications([currentJob.id])}
-          onLiveView={() => setLiveViewJobId(currentJob.id)} onCancel={() => setCancelDialogJobId(currentJob.id)}
+          onRetry={() => void retryApplications([currentJob.id])}
           onDelete={() => setDeleteIds([currentJob.id])} />}
       </ResponsivePanel>
-      <UserActionDialog open={!!actionDialogJobId} onOpenChange={(open) => { if (!open) setActionDialogJobId(null); }} jobApplicationId={actionDialogJobId} />
-      <ApplicationLiveViewDialog open={!!liveViewJobId} onOpenChange={(open) => { if (!open) setLiveViewJobId(null); }} jobApplicationId={liveViewJobId} />
-      <CancelApplicationDialog open={!!cancelDialogJobId} onOpenChange={(open) => { if (!open) setCancelDialogJobId(null); }} onConfirm={handleConfirmCancel} isLoading={isCancelling} />
+      <UserActionDialog open={visible && !!actionDialogJobId} onOpenChange={(open) => { if (!open) setActionDialogJobId(null); }} jobApplicationId={actionDialogJobId} />
       <DeleteApplicationsDialog open={!!deleteIds} onOpenChange={(open) => { if (!open && !isDeleting) setDeleteIds(null); }}
         selectedCount={deleteIds?.length ?? 0} onConfirm={handleConfirmDeleteSelected} isLoading={isDeleting} />
     </div>

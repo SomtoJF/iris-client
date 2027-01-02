@@ -894,19 +894,21 @@ export const Shimmer = ({ className }: { className?: string }) => (
 export function Menu({
   trigger,
   children,
+  disabled,
   align = "start",
   side = "bottom",
   className,
 }: {
   trigger: ReactNode;
   children: ReactNode;
+  disabled?: boolean;
   align?: "start" | "center" | "end";
   side?: "top" | "right" | "bottom" | "left";
   className?: string;
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild disabled={disabled}>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         side={side}
         align={align}

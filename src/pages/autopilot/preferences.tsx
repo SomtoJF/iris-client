@@ -1,24 +1,19 @@
-import { Globe2, MapPin, Sparkles } from "lucide-react";
+import { Globe2, MapPin } from "lucide-react";
 import { RadioGroup } from "radix-ui";
-import { Input, Row, Section, Switch } from "@/components/redesign/form";
+import { Row, Section, Switch } from "@/components/redesign/form";
+import { Document3, Sparkles } from "@/components/redesign/icons";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { ARRANGEMENTS, SENIORITY, type Rules } from "@/services/autopilot";
 import { type Resume } from "@/services/resume";
 import { MonitoredCompanies } from "./monitored-companies";
 import SuggestionTags from "./suggestion-tags";
+import { SalaryRanges } from "./salary-ranges";
 import { JOB_TITLES, locationCountryCode, PLACES, POPULAR_PLACES, POPULAR_TITLES } from "./suggestions";
-
-const CURRENCIES = [
-  { code: "USD", flag: "US", country: "United States" },
-  { code: "GBP", flag: "GB", country: "United Kingdom" },
-  { code: "EUR", flag: "EU", country: "Euro area" },
-  { code: "NGN", flag: "NG", country: "Nigeria" },
-];
 
 const ACTIVE_RESUME = "active";
 const AUTO_SELECT_RESUME = "auto-select";
-const AUTO_SELECT_LABEL = "Auto-select the best resume";
+const AUTO_SELECT_LABEL = "Pick automatically";
 const SELECT_CONTENT = "iris-redesign min-w-(--radix-select-trigger-width) max-w-(--radix-select-content-available-width) rounded-[12px] border-grey-100 bg-white";
 const CHIP = "ts-sm inline-flex h-8 items-center rounded-[10px] px-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-purple-400";
 const CHIP_OFF = "bg-grey-50 text-grey-600 hover:bg-grey-100";
@@ -69,48 +64,6 @@ function PostedWithin({ value, onChange }: { value: number; onChange: (value: nu
   );
 }
 
-function SalaryInput({ currency, amount, update }: { currency: string; amount: number | null; update: UpdateTargets }) {
-  const chosen = CURRENCIES.find(({ code }) => code === currency);
-  return (
-    <div className="flex h-[38px] max-w-[360px] rounded-[10px] border border-grey-100 bg-white focus-within:border-purple-300 focus-within:ring-[3px] focus-within:ring-purple-50">
-      <Select value={currency} onValueChange={(value) => update({ currency: value })}>
-        <SelectTrigger aria-label="Currency" size="form"
-          className="h-full shrink-0 rounded-none rounded-l-[9px] border-0 border-r border-grey-100 px-3 hover:border-grey-100 hover:bg-grey-25 focus-visible:bg-grey-25 focus-visible:ring-0">
-          <SelectValue>
-            {chosen && <Flag code={chosen.flag} />}{currency}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent position="popper" align="start" className={SELECT_CONTENT}>
-          <SelectGroup>
-            {CURRENCIES.map(({ code, flag, country }) => (
-              <SelectItem key={code} value={code} textValue={code}>
-                <Flag code={flag} /><span>{code} · {country}</span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <Input id="pilot-salary" inputMode="numeric" className="h-full min-w-0 rounded-none border-0 bg-transparent focus:ring-0"
-        value={amount?.toLocaleString() ?? ""} placeholder="90,000" onChange={(event) => {
-          const digits = event.target.value.replace(/\D/g, "");
-          const salaryFloor = digits ? Number(digits) : null;
-          if (salaryFloor === null || Number.isSafeInteger(salaryFloor)) update({ salaryFloor });
-        }} />
-    </div>
-  );
-}
-
-function ResumeIcon() {
-  return (
-    <svg viewBox="0 0 20 22" fill="none" aria-hidden className="h-[22px] w-5 shrink-0">
-      <path d="M4 1.5h8.2L17 6.3V19a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 19V3A1.5 1.5 0 0 1 4 1.5Z" fill="white" stroke="#D9D9DE" />
-      <path d="M12 1.6V5a1.3 1.3 0 0 0 1.3 1.3h3.6" stroke="#D9D9DE" />
-      <rect x=".5" y="10.5" width="14" height="7" rx="1.6" fill="#E5484D" />
-      <text x="7.5" y="15.9" textAnchor="middle" fontSize="5.2" fontWeight="700" fill="white">PDF</text>
-    </svg>
-  );
-}
-
 type ResumePreference = Pick<Rules, "resumeId" | "resumeAutoSelect">;
 
 function ResumePicker({ preference, resumes, onChange }: {
@@ -119,29 +72,39 @@ function ResumePicker({ preference, resumes, onChange }: {
   onChange: (preference: ResumePreference) => void;
 }) {
   const { resumeId, resumeAutoSelect } = preference;
-  const resume = resumes.find(({ id }) => id === resumeId);
+  const resume = resumeId ? resumes.find(({ id }) => id === resumeId) : resumes.find(({ isActive }) => isActive);
   const value = resumeAutoSelect ? AUTO_SELECT_RESUME : resumeId ?? ACTIVE_RESUME;
   const label = resumeAutoSelect ? AUTO_SELECT_LABEL
-    : resume?.displayName || resume?.fileName || (resumeId ? "Selected resume" : "Your active resume");
+    : resume?.displayName || resume?.fileName || (resumeId ? "Selected resume" : "Use active resume");
 
   return (
-    <Select value={value} onValueChange={(id) => onChange({
+    <Select value={resumes.length ? value : ""} disabled={!resumes.length} onValueChange={(id) => onChange({
       resumeId: id === ACTIVE_RESUME || id === AUTO_SELECT_RESUME ? null : id,
       resumeAutoSelect: id === AUTO_SELECT_RESUME,
     })}>
-      <SelectTrigger id="pilot-resume" size="form" className="h-[42px] w-full max-w-[360px] [&>[data-slot=select-value]]:min-w-0">
-        <SelectValue>
-          {resumeAutoSelect ? <Sparkles aria-hidden className="size-4 shrink-0 text-purple-500" /> : <ResumeIcon />}
-          <span className="truncate">{label}</span>
+      <SelectTrigger id="pilot-resume" size="form" className="w-full max-w-[360px] [&>[data-slot=select-value]]:min-w-0">
+        <SelectValue placeholder="No resume yet">
+          {resumes.length > 0 && (
+            <>
+              {resumeAutoSelect ? <Sparkles aria-hidden className="size-4 shrink-0 text-grey-500" /> : <Document3 aria-hidden className="size-4 shrink-0 text-grey-500" />}
+              <span className="truncate">{label}</span>
+            </>
+          )}
         </SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="start" className={SELECT_CONTENT}>
         <SelectGroup>
-          <SelectItem value={AUTO_SELECT_RESUME} textValue={AUTO_SELECT_LABEL}>
-            <Sparkles aria-hidden className="size-4 shrink-0 text-purple-500" />{AUTO_SELECT_LABEL}
+          <SelectItem value={AUTO_SELECT_RESUME} textValue={AUTO_SELECT_LABEL} className="ts-sm">
+            <Sparkles aria-hidden className="size-4 shrink-0 text-grey-500" />{AUTO_SELECT_LABEL}
           </SelectItem>
-          <SelectItem value={ACTIVE_RESUME}>Your active resume</SelectItem>
-          {resumes.map(({ id, displayName, fileName }) => <SelectItem key={id} value={id} className="wrap-anywhere">{displayName || fileName}</SelectItem>)}
+          <SelectItem value={ACTIVE_RESUME} className="ts-sm">
+            <Document3 aria-hidden className="size-4 shrink-0 text-grey-500" />Use active resume
+          </SelectItem>
+          {resumes.map(({ id, displayName, fileName }) => (
+            <SelectItem key={id} value={id} textValue={displayName || fileName} className="ts-sm wrap-anywhere">
+              <Document3 aria-hidden className="size-4 shrink-0 text-grey-500" />{displayName || fileName}
+            </SelectItem>
+          ))}
         </SelectGroup>
       </SelectContent>
     </Select>
@@ -176,8 +139,8 @@ export default function Preferences({ rules, resumes, update, updateTargets }: {
       <Row label="Seniority">
         <PreferenceChips label="Seniority" value={targets.seniority} onChange={(seniority) => updateTargets({ seniority })} options={SENIORITY} />
       </Row>
-      <Row label="Minimum salary" htmlFor="pilot-salary" hint="Roles that list less are skipped. Unlisted salaries still show, marked.">
-        <SalaryInput currency={targets.currency} amount={targets.salaryFloor} update={updateTargets} />
+      <Row label="Salary range" htmlFor="pilot-salary" hint="Yearly. Iris looks for roles that overlap your ranges. Leave both ends blank for no preference.">
+        <SalaryRanges id="pilot-salary" ranges={targets.salaryRanges} onChange={(salaryRanges) => updateTargets({ salaryRanges })} />
       </Row>
       <Row label="Posted within">
         <PostedWithin value={targets.postedWithinDays} onChange={(postedWithinDays) => updateTargets({ postedWithinDays })} />
@@ -188,7 +151,7 @@ export default function Preferences({ rules, resumes, update, updateTargets }: {
             onChange={(needsSponsorship) => updateTargets({ needsSponsorship })} />I need sponsorship
         </label>
       </Row>
-      <Row label="Resume to match with" htmlFor="pilot-resume" hint={rules.resumeAutoSelect ? "Iris considers your resumes for each match and picks the best one when you apply through Iris." : "Iris uses this resume to score how well each role fits your experience."}>
+      <Row label="Resume to match with" htmlFor="pilot-resume" hint="Choose a resume for matching, or let Iris pick the best fit for each role.">
         <ResumePicker preference={rules} resumes={resumes} onChange={update} />
       </Row>
     </Section>

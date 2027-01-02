@@ -18,6 +18,7 @@ import { queryKeys } from "./querykeyfactory";
 import Dashboard from "./pages/dashboard/page";
 import JobSearchPage from "./pages/job-search/page";
 import ApplicationsPage from "./pages/applications/page";
+import ApplicationLivePage from "./pages/applications/live-page";
 import { ProtectedLayout } from "./layout/ProtectedLayout";
 import { AuthLayout } from "./layout/AuthLayout";
 import ResumeOnboardingPage from "./pages/onboarding/resume/page";
@@ -96,7 +97,9 @@ function App() {
                   <Route path="/matches" element={<MatchesPage />} />
                   <Route path="/autopilot" element={<AutopilotPage />} />
                   <Route path="/job-search" element={<JobSearchPage />} />
-                  <Route path="/applications" element={<ApplicationsPage />} />
+                  <Route path="/applications" element={<ApplicationsPage />}>
+                    <Route path=":id/live" element={<ApplicationLivePage />} />
+                  </Route>
                   <Route path="/analytics" element={<AnalyticsPage />} />
                   <Route path="/feedback/:id?" element={<FeedbackPage />} />
                   <Route path="/settings" element={<SettingsLayout />}>

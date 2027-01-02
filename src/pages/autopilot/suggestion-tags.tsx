@@ -26,6 +26,7 @@ interface SuggestionTagFieldProps {
   heading: string;
   footer?: ReactNode;
   disabled?: boolean;
+  invalid?: boolean;
   hideDropdown?: boolean;
   onInput: (text: string) => void;
   onRemove: (key: string) => void;
@@ -35,7 +36,7 @@ interface SuggestionTagFieldProps {
 }
 
 export function SuggestionTagField({
-  id, label, text, placeholder, tags, options, heading, footer, disabled, hideDropdown, onInput, onRemove, onPick, onCommit, onEnter,
+  id, label, text, placeholder, tags, options, heading, footer, disabled, invalid, hideDropdown, onInput, onRemove, onPick, onCommit, onEnter,
 }: SuggestionTagFieldProps) {
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -63,7 +64,7 @@ export function SuggestionTagField({
       setActive(-1);
       onCommit?.();
     }}>
-      <div className="flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-[10px] border border-grey-100 bg-white px-1.5 py-1.5 transition-colors hover:border-grey-200 focus-within:border-purple-300 focus-within:ring-[3px] focus-within:ring-purple-50">
+      <div className={cn("flex min-h-[38px] flex-wrap items-center gap-1.5 rounded-[10px] border border-grey-100 bg-white px-1.5 py-1.5 transition-colors hover:border-grey-200 focus-within:border-purple-300 focus-within:ring-[3px] focus-within:ring-purple-50", invalid && "border-red-300 focus-within:border-red-300 focus-within:ring-red-50")}>
         {tags.map(({ key, label: tag, title, icon }) => (
           <span key={key} title={title} className="ts-sm inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-[6px] bg-grey-50 pl-2 pr-1 text-grey-900">
             {icon}<span className="wrap-anywhere">{tag}</span>
@@ -74,6 +75,7 @@ export function SuggestionTagField({
           </span>
         ))}
         <input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+          aria-invalid={invalid || undefined}
           aria-controls={expanded ? listId : undefined} aria-activedescendant={activeRow >= 0 ? `${listId}-${activeRow}` : undefined}
           value={text} placeholder={disabled ? placeholder : tags.length ? "Add another" : placeholder}
           disabled={disabled} autoComplete="off"

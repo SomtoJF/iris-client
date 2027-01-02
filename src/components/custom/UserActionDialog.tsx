@@ -1,12 +1,6 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import {
-  fetchUserAction,
-  submitUserAction,
-  type UserActionLayoutItem,
-  type UserActionResultItem,
-} from "@/services/job";
+import type { UserActionLayoutItem } from "@/services/job";
 import {
   Dialog,
   DialogContent,
@@ -28,8 +22,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/hooks/toast";
-import { queryKeys } from "@/querykeyfactory";
+import { useSubmitUserAction, useUserAction } from "@/hooks/use-user-action";
 
 interface UserActionDialogProps {
   open: boolean;
@@ -103,43 +96,22 @@ export default function UserActionDialog({
   jobApplicationId,
 }: UserActionDialogProps) {
   const [formValues, setFormValues] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
-  const queryClient = useQueryClient();
-
-  const { data: userAction, isFetching } = useQuery({
-    queryKey: ["user-action", jobApplicationId],
-    queryFn: () => fetchUserAction(jobApplicationId!),
-    enabled: open && !!jobApplicationId,
-  });
+  const submission = useSubmitUserAction();
+  const { data: userAction, isFetching } = useUserAction(open ? jobApplicationId : null);
 
   function updateField(fieldName: string, value: string) {
     setFormValues((prev) => ({ ...prev, [fieldName]: value }));
   }
 
-  async function handleSubmit() {
-    if (!userAction) return;
+  function handleSubmit() {
+    if (!jobApplicationId || !userAction || submission.isPending) return;
 
-    const payload: UserActionResultItem[] = userAction.layout.map((item) => ({
-      field_name: item.field_name,
-      value: formValues[item.field_name] ?? "",
-    }));
-
-    setSubmitting(true);
-    try {
-      await submitUserAction(jobApplicationId!, userAction.id, payload);
-      toast.success("Action submitted");
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.jobApplication.lists(),
-      });
-      setFormValues({});
-      onOpenChange(false);
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to submit action",
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    submission.mutate({ applicationId: jobApplicationId, action: userAction, answers: formValues }, {
+      onSuccess: () => {
+        setFormValues({});
+        onOpenChange(false);
+      },
+    });
   }
 
   return (
@@ -186,9 +158,9 @@ export default function UserActionDialog({
         <DialogFooter>
           <Button
             onClick={handleSubmit}
-            disabled={submitting || !userAction || isFetching}
+            disabled={submission.isPending || !userAction || isFetching}
           >
-            {submitting ? (
+            {submission.isPending ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin mr-2" />
                 Submitting...

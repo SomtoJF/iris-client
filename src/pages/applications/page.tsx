@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router";
+import { useOutlet, useSearchParams } from "react-router";
 import { useApplyByLink } from "@/components/custom/use-apply-by-link";
 import OngoingApplicationsTab from "@/components/custom/OngoingApplicationsTab";
 import CoverLettersTab from "@/components/custom/CoverLettersTab";
@@ -12,7 +12,8 @@ import { fetchCoverLetters } from "@/services/coverletter";
 import { APPLICATIONS_PAGE_SIZE } from "./components";
 
 export default function ApplicationsPage() {
-  usePageTitle("Applications");
+  const liveView = useOutlet();
+  usePageTitle(liveView ? "Live view" : "Applications");
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "cover-letters" || params.get("tab") === "letters"
     ? "cover-letters"
@@ -48,10 +49,13 @@ export default function ApplicationsPage() {
 
   return (
     <>
-      {tab === "cover-letters"
-        ? <CoverLettersTab tabs={tabs} applyButton={applyButton} flushLetter={flushLetter} />
-        : <OngoingApplicationsTab tabs={tabs} applyButton={applyButton} />}
-      {applyDialog}
+      <div className={liveView ? "hidden" : "contents"}>
+        {tab === "cover-letters"
+          ? <CoverLettersTab tabs={tabs} applyButton={applyButton} flushLetter={flushLetter} />
+          : <OngoingApplicationsTab tabs={tabs} applyButton={applyButton} visible={!liveView} />}
+        {applyDialog}
+      </div>
+      {liveView}
     </>
   );
 }

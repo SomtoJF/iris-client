@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import {
+  canChangeReply,
   isActionable,
   WRITABLE_REPLIES,
   type JobStatus,
@@ -122,16 +123,18 @@ export function ReplyMenu({
   saving: boolean;
   onChange: (id: string, reply: WritableReply) => void;
 }) {
+  const disabled = saving || !canChangeReply(app.status);
+
   return (
     <Menu
       className="w-[210px]"
+      disabled={disabled}
       trigger={
         <button
           type="button"
           aria-label={`Change reply for ${app.jobTitle}`}
-          disabled={saving}
           onClick={(event) => event.stopPropagation()}
-          className="-mx-1 rounded-[6px] px-1 py-0.5 transition-colors hover:bg-grey-50 disabled:opacity-50"
+          className="-mx-1 rounded-[6px] px-1 py-0.5 transition-colors enabled:hover:bg-grey-50 disabled:opacity-50"
         >
           <ReplyLabel reply={app.responseStatus} />
         </button>
@@ -140,6 +143,7 @@ export function ReplyMenu({
       {WRITABLE_REPLIES.map((reply) => (
         <MenuItem
           key={reply}
+          disabled={disabled}
           active={app.responseStatus === reply}
           icon={<Square color={REPLY[reply].color} />}
           onClick={() => onChange(app.id, reply)}
@@ -362,6 +366,7 @@ export function ApplicationBoard({
                     );
                     if (
                       app &&
+                      canChangeReply(app.status) &&
                       !updatingReply.has(app.id) &&
                       app.responseStatus !== target
                     )
@@ -384,15 +389,19 @@ export function ApplicationBoard({
               {items.map((app) => (
                 <article
                   key={app.id}
-                  draggable={!updatingReply.has(app.id)}
+                  draggable={canChangeReply(app.status) && !updatingReply.has(app.id)}
                   onDragStart={(event) => {
+                    if (!event.currentTarget.draggable) {
+                      event.preventDefault();
+                      return;
+                    }
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData("text/plain", app.id);
                   }}
                   onDragEnd={() => setOver(undefined)}
                   onClick={() => onOpen(app.id)}
                   className={cn(
-                    "flex cursor-pointer flex-col gap-8 rounded-[10px] border bg-white p-4 transition-colors active:cursor-grabbing",
+                    "flex cursor-pointer flex-col gap-8 rounded-[10px] border bg-white p-4 transition-colors [&[draggable=true]]:active:cursor-grabbing",
                     openId === app.id
                       ? "border-grey-300"
                       : "border-grey-100 hover:border-grey-200",

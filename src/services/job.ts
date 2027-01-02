@@ -121,9 +121,10 @@ export interface UserActionResultItem {
   value: string;
 }
 
-export async function fetchUserAction(jobApplicationId: string): Promise<UserActionResponse> {
+export async function fetchUserAction(jobApplicationId: string, signal?: AbortSignal): Promise<UserActionResponse> {
   return apiFetch(`/jobs/${jobApplicationId}/user-action`, {
     method: "GET",
+    signal,
     fallbackError: "Failed to fetch user action",
   });
 }
@@ -141,9 +142,10 @@ export async function submitUserAction(
   });
 }
 
-export async function fetchApplicationLiveView(jobApplicationId: string): Promise<{ url: string }> {
+export async function fetchApplicationLiveView(jobApplicationId: string, signal?: AbortSignal): Promise<{ url: string }> {
   const response = await apiFetch(`/jobs/${jobApplicationId}/live-view`, {
     method: "GET",
+    signal,
     fallbackError: "Failed to fetch browser view",
   });
   return response.data;
@@ -155,7 +157,7 @@ export interface ApplicationCompany {
   description: string;
 }
 
-export interface JobApplicationDetails {
+export interface JobApplicationDetails extends Pick<JobApplication, "jobTitle" | "companyName" | "status" | "url"> {
   company: ApplicationCompany | null;
   resume?: Pick<JobApplicationDataResume, "id" | "displayName" | "fileName">;
 }
@@ -165,7 +167,8 @@ export async function fetchApplicationDetails(id: string, signal?: AbortSignal):
     signal,
     fallbackError: "Failed to fetch job details",
   });
-  return { company: response.data.company ?? null, resume: response.data.resume };
+  const { company, resume, jobTitle, companyName, status, url } = response.data;
+  return { company: company ?? null, resume, jobTitle, companyName, status, url };
 }
 
 export interface JobApplicationQuestion {

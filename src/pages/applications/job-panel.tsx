@@ -1,8 +1,10 @@
 import dayjs from "@/lib/dayjs";
-import { useCallback, useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router";
 import {
   Btn,
+  BtnLink,
   Chip,
   CompanyAvatar,
   Detail,
@@ -17,16 +19,15 @@ import {
 import * as I from "@/components/redesign/icons";
 import { toast } from "@/hooks/toast";
 import {
-  fetchApplicationDetails,
   fetchJobApplicationData,
   type JobApplication,
 } from "@/services/job";
-import { useRealtimeEvents } from "@/context/RealTimeEventContext";
-import { queryKeys } from "@/querykeyfactory";
 import { getResumeDownloadUrl } from "@/services/resume";
 import { category, hostOf } from "@/components/redesign/format";
 import { getReplyStatus, REPLY } from "@/components/redesign/status";
 import { cn } from "@/lib/utils";
+import { useApplicationDetails } from "./use-application-details";
+import { ApplicationQuestions } from "./application-questions";
 import { ReplyMenu } from "./application-views";
 import { isActionable, type WritableReply } from "./application-status";
 
@@ -77,10 +78,7 @@ export function JobPanel({
   savingReply,
   retrying,
   onClose,
-  onResolve,
   onRetry,
-  onLiveView,
-  onCancel,
   onDelete,
   onReplyChange,
 }: {
@@ -88,16 +86,14 @@ export function JobPanel({
   savingReply: boolean;
   retrying: boolean;
   onClose: () => void;
-  onResolve: () => void;
   onRetry: () => void;
-  onLiveView: () => void;
-  onCancel: () => void;
   onDelete: () => void;
   onReplyChange: (id: string, reply: WritableReply) => void;
 }) {
   const [tab, setTab] = useState<"answers" | "letter" | "activity">("answers");
   const [downloading, setDownloading] = useState(false);
-  const application = useApplicationDetails(app.id);
+  const { search } = useLocation();
+  const { data: application } = useApplicationDetails(app.id);
   const company = application?.company;
   const companyName = company?.name ?? app.companyName;
   const details = useQuery({
@@ -186,7 +182,8 @@ export function JobPanel({
           <p className="ts-sm text-grey-900">{company.description}</p>
         </PanelSection>
       )}
-      {(app.status === "blocked" || isActionable(app.status)) && (
+      {app.status === "blocked" && <ApplicationQuestions applicationId={app.id} />}
+      {isActionable(app.status) && (
         <div
           className={cn(
             "flex items-center gap-3 rounded-[10px] p-3",
@@ -199,30 +196,24 @@ export function JobPanel({
               app.status === "failed" ? "text-red-600" : "text-orange-600",
             )}
           >
-            {reason ||
-              (app.status === "blocked"
-                ? "This application needs your attention."
-                : "You can retry this application.")}
+            {reason || "You can retry this application."}
           </span>
-          {app.status === "blocked" ? (
-            <Btn variant="raised" onClick={onResolve}>
-              Answer
-            </Btn>
-          ) : (
-            <Btn variant="raised" disabled={retrying} onClick={onRetry}>
-              {retrying ? "Retrying…" : "Try again"}
-            </Btn>
-          )}
+          <Btn variant="raised" disabled={retrying} onClick={onRetry}>
+            {retrying ? "Retrying…" : "Try again"}
+          </Btn>
         </div>
       )}
       {app.status === "processing" && (
-        <div className="flex flex-wrap gap-2">
-          <Btn variant="outline" onClick={onLiveView}>
-            Live view
-          </Btn>
-          <Btn variant="outline" onClick={onCancel}>
-            Cancel application
-          </Btn>
+        <div className="flex items-center gap-3 rounded-[10px] bg-purple-50 p-3 supports-[corner-shape:squircle]:rounded-[16px] supports-[corner-shape:squircle]:[corner-shape:superellipse(1.78)]">
+          <span className="ts-sm min-w-0 flex-1 text-purple-600">Iris is applying</span>
+          <BtnLink
+            to={{ pathname: `/applications/${app.id}/live`, search }}
+            variant="dark"
+            className="supports-[corner-shape:squircle]:rounded-[16px] supports-[corner-shape:squircle]:[corner-shape:superellipse(1.78)]"
+          >
+            <I.Eye />
+            Watch live
+          </BtnLink>
         </div>
       )}
       <div className="flex flex-col gap-4">
@@ -299,43 +290,4 @@ export function JobPanel({
       )}
     </div>
   );
-}
-
-function useApplicationDetails(id: string) {
-  const queryClient = useQueryClient();
-  const { addEventListener, isConnected } = useRealtimeEvents();
-  const details = useQuery({
-    queryKey: queryKeys.jobApplication.detail(id),
-    queryFn: ({ signal }) => fetchApplicationDetails(id, signal),
-  });
-
-  const refresh = useCallback(async () => {
-    const queryKey = queryKeys.jobApplication.detail(id);
-    await queryClient.cancelQueries({ queryKey, exact: true });
-    await queryClient.invalidateQueries({ queryKey, exact: true });
-  }, [id, queryClient]);
-
-  useEffect(() => {
-    const onUpdate = (data: { id: string }) => {
-      if (data?.id === id) void refresh();
-    };
-    const unsubscribeCompany = addEventListener(
-      "APPLICATION_COMPANY_UPDATED",
-      onUpdate,
-    );
-    const unsubscribeDetails = addEventListener(
-      "APPLICATION_DETAILS_UPDATED",
-      onUpdate,
-    );
-    return () => {
-      unsubscribeCompany();
-      unsubscribeDetails();
-    };
-  }, [addEventListener, id, refresh]);
-
-  useEffect(() => {
-    if (isConnected) void refresh();
-  }, [isConnected, refresh]);
-
-  return details.data;
 }

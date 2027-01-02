@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isValidPhoneNumber } from "libphonenumber-js";
+import { Link } from "react-router";
 import { toast } from "sonner";
-import { Section } from "@/components/redesign/form";
+import { z } from "zod";
+import { Bulb } from "@/components/redesign/icons";
 import { Btn, Shimmer } from "@/components/redesign/ui";
 import { usePageTitle } from "@/hooks/page-title";
 import {
@@ -11,7 +14,7 @@ import {
   type JobApplicationProfileFormValues as Profile,
   type JobApplicationProfileResponse,
 } from "@/services/jobApplicationProfile";
-import { PROFILE_SECTIONS, type ProfileErrors, type ProfileSectionDef } from "./profile-fields";
+import { ApplicationFormPreferences, PROFILE_SECTIONS, type ProfileErrors, type ProfileSectionDef } from "./profile-fields";
 
 const profileKey = ["jobApplicationProfile"] as const;
 const nullableFields = ["salaryMin", "salaryMax", "noticePeriodDays", "isOpenToRelocating"] as const;
@@ -51,6 +54,12 @@ function validateChanges(values: Profile, changes: Partial<Profile>): ProfileErr
       if (field in changes) errors[field] ??= issue.message;
     }
   }
+  if ("dateOfBirth" in changes && !errors.dateOfBirth && !z.iso.date().safeParse(values.dateOfBirth).success) {
+    errors.dateOfBirth = "Enter a valid date of birth.";
+  }
+  if ("phone" in changes && !errors.phone && !isValidPhoneNumber(values.phone)) {
+    errors.phone = "Enter a valid phone number with its country code.";
+  }
   for (const field of nullableFields) {
     if (changes[field] === null) errors[field] = "This saved value can't be cleared.";
   }
@@ -65,13 +74,31 @@ function validateChanges(values: Profile, changes: Partial<Profile>): ProfileErr
   return errors;
 }
 
+function withHttps(value: string): string {
+  const url = value.trim();
+  return url && !url.includes("://") ? `https://${url}` : url;
+}
+
+function normalizeChanges(changes: Partial<Profile>): Partial<Profile> {
+  const next = { ...changes };
+  if (next.dateOfBirth) {
+    const [year, month, day] = next.dateOfBirth.split("-");
+    if (day) next.dateOfBirth = `${year}-${month}-${day.padStart(2, "0")}`;
+  }
+  if (next.linkedinUrl) next.linkedinUrl = withHttps(next.linkedinUrl).replace(/^http:/i, "https:");
+  if (next.portfolioLink) next.portfolioLink = withHttps(next.portfolioLink);
+  return next;
+}
+
 function ProfileSection({ section, base }: { section: ProfileSectionDef; base: Profile }) {
   const client = useQueryClient();
   const [draft, setDraft] = useState<Partial<Profile>>({});
   const [errors, setErrors] = useState<ProfileErrors>({});
+  const [showFormPreferences, setShowFormPreferences] = useState(false);
   const values = { ...base, ...draft };
   const changes = changedFields(base, draft);
   const dirty = Object.keys(changes).length > 0;
+  const work = section.id === "work";
   const save = useMutation({
     mutationFn: patchJobApplicationProfile,
     onMutate: () => client.cancelQueries({ queryKey: profileKey }),
@@ -88,10 +115,16 @@ function ProfileSection({ section, base }: { section: ProfileSectionDef; base: P
   });
 
   function submit() {
-    const nextErrors = validateChanges(values, changes);
+    const patch = changedFields(base, normalizeChanges(changes));
+    const nextErrors = validateChanges({ ...base, ...patch }, patch);
     setErrors(nextErrors);
+    if (nextErrors.salaryMin || nextErrors.salaryMax || nextErrors.preferredWorkingArrangement) setShowFormPreferences(true);
     if (Object.keys(nextErrors).length) return;
-    save.mutate(changes.portfolioLink === null ? { ...changes, portfolioLink: "" } : changes);
+    if (!Object.keys(patch).length) {
+      discard();
+      return;
+    }
+    save.mutate(patch.portfolioLink === null ? { ...patch, portfolioLink: "" } : patch);
   }
 
   function discard() {
@@ -99,20 +132,42 @@ function ProfileSection({ section, base }: { section: ProfileSectionDef; base: P
     setErrors({});
   }
 
+  function update(patch: Partial<Profile>) {
+    setDraft((current) => ({ ...current, ...patch }));
+  }
+
   return (
-    <Section title={section.title} lead={section.lead}>
+    <section aria-labelledby={`profile-${section.id}`} className="grid gap-x-10 gap-y-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 id={`profile-${section.id}`} className="ts-md-bold text-grey-900">{section.title}</h2>
+        {!work && <p className="ts-sm text-pretty text-grey-400">{section.lead}</p>}
+      </div>
       <form noValidate onSubmit={(event) => { event.preventDefault(); if (dirty) submit(); }}>
         <fieldset disabled={save.isPending} className="flex min-w-0 flex-col gap-5">
-          <section.Body v={values} set={(patch) => setDraft((current) => ({ ...current, ...patch }))} e={errors} />
-          <div className="flex h-8 justify-end gap-2">
-            {dirty && <>
+          <section.Body v={values} set={update} e={errors} />
+          {work && (
+            <>
+              <div className="ts-sm flex gap-2 rounded-[10px] bg-sky-50 px-3 py-2.5 text-sky-700">
+                <Bulb className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <p>Set salary ranges and work arrangements for your search in <Link to="/autopilot?tab=preferences" className="underline decoration-sky-400 underline-offset-4">Autopilot settings</Link>.</p>
+              </div>
+              <details className="ts-sm text-grey-600" open={showFormPreferences} onToggle={(event) => setShowFormPreferences(event.currentTarget.open)}>
+                <summary className="cursor-pointer">Application form preferences</summary>
+                <div className="mt-4">
+                  <ApplicationFormPreferences v={values} set={update} e={errors} />
+                </div>
+              </details>
+            </>
+          )}
+          {dirty && (
+            <div className="flex justify-end gap-2">
               <Btn variant="outline" onClick={discard}>Discard</Btn>
               <Btn type="submit" variant="dark">{save.isPending ? "Saving…" : "Save"}</Btn>
-            </>}
-          </div>
+            </div>
+          )}
         </fieldset>
       </form>
-    </Section>
+    </section>
   );
 }
 
@@ -129,5 +184,5 @@ export default function ApplicationProfile() {
   );
 
   const base = normalize(profile.data);
-  return <div className="flex flex-col gap-10">{PROFILE_SECTIONS.map((section) => <ProfileSection key={section.id} section={section} base={base} />)}</div>;
+  return <div className="flex flex-col gap-8 [&>section+section]:border-t [&>section+section]:border-grey-50 [&>section+section]:pt-8">{PROFILE_SECTIONS.map((section) => <ProfileSection key={section.id} section={section} base={base} />)}</div>;
 }

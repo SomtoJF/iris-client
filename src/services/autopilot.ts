@@ -28,6 +28,12 @@ export const SENIORITY = [
   { value: "lead", label: "Lead" },
 ] as const;
 
+export interface SalaryRange {
+  currency: string;
+  min: number | null;
+  max: number | null;
+}
+
 export interface Rules {
   mode: "review" | "auto";
   autoThreshold: number;
@@ -39,8 +45,7 @@ export interface Rules {
     locations: string[];
     arrangements: (typeof ARRANGEMENTS)[number]["value"][];
     seniority: (typeof SENIORITY)[number]["value"][];
-    salaryFloor: number | null;
-    currency: string;
+    salaryRanges: SalaryRange[];
     postedWithinDays: number;
     needsSponsorship: boolean;
     excludeCompanies: string[];
@@ -86,9 +91,19 @@ export interface AutopilotState extends AutopilotConfiguration {
   } | null;
 }
 
-function readState(state: AutopilotState): AutopilotState {
+type AutopilotResponse = Omit<AutopilotState, "rules"> & {
+  rules: Omit<Rules, "targets"> & {
+    targets: Omit<Rules["targets"], "salaryRanges"> & {
+      salaryRanges?: SalaryRange[] | null;
+      salaryFloor?: number | null;
+      currency?: string;
+    };
+  };
+};
+
+function readState(state: AutopilotResponse): AutopilotState {
   const { rules, recurrence } = state;
-  const { targets } = rules;
+  const { salaryRanges, salaryFloor, currency, ...targets } = rules.targets;
   return {
     ...state,
     rules: {
@@ -100,6 +115,9 @@ function readState(state: AutopilotState): AutopilotState {
         locations: targets.locations ?? [],
         arrangements: targets.arrangements ?? [],
         seniority: targets.seniority ?? [],
+        salaryRanges: salaryRanges ?? (salaryFloor != null && currency
+          ? [{ currency, min: salaryFloor, max: null }]
+          : []),
         excludeCompanies: targets.excludeCompanies ?? [],
         excludeKeywords: targets.excludeKeywords ?? [],
         monitoredCompanies: targets.monitoredCompanies ?? [],
@@ -127,10 +145,17 @@ export function useAutopilot(userId: string) {
 }
 
 export async function saveAutopilot(input: AutopilotConfiguration): Promise<AutopilotState> {
+  const { rules } = input;
+  const salaryRanges = rules.targets.salaryRanges.flatMap(({ currency, min, max }) => {
+    if (min === null && max === null) return [];
+    return min !== null && max !== null && min > max
+      ? [{ currency, min: max, max: min }]
+      : [{ currency, min, max }];
+  });
   return readState(await apiFetch("/autopilot", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, rules: { ...rules, targets: { ...rules.targets, salaryRanges } } }),
     fallbackError: "Failed to save Autopilot settings",
   }));
 }
