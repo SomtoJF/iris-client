@@ -9,13 +9,15 @@ import { api, type AppStatus, type CoverLetter, type JobApplication, type Respon
 import { fileSize } from "@/lib/format";
 import { needsYou } from "@/lib/status";
 import { useJobMutations } from "@/components/application";
-import { chip, Input, Switch, Textarea } from "./form";
+import { chip, Input, Switch } from "./form";
+import { AnswerBox } from "./answer-help";
 import { Link } from "react-router";
 import { ApplyButton } from "./Shell";
+import { LiveCard } from "./Live";
 import { useAllJobs } from "./Overview";
 import {
   ago, APP_STATUS, Btn, category, Check, Chip, cn, dayGroup, Detail, EmptyState, Footer, GroupRow, JobTitle, Logo, Page,
-  PanelHead, PanelSection, PanelTabs, REPLY, ReplyLabel, Shimmer, SidePanel, Square, StatusPill, Tabs, TableHead, ViewSwitch, SearchBox, groupBy, Menu, MenuItem, MenuLabel, MenuRule, LinkPill, TONE_TEXT,
+  PanelHead, PanelSection, PanelTabs, REPLY, ReplyLabel, Shimmer, SidePanel, Square, StatusPill, Tabs, TableHead, ViewSwitch, SearchBox, groupBy, Menu, MenuItem, MenuRule, LinkPill, TONE_TEXT,
 } from "./ui";
 import * as I from "./icons";
 import { Related } from "./related";
@@ -31,15 +33,13 @@ function FilterMenu({ status, reply, onStatus, onReply, onClear }: { status: App
   return (
     <Menu align="end" className="w-[230px]" trigger={({ toggle, open }) => (
       <button type="button" onClick={toggle} aria-expanded={open}
-        className={cn("ts-sm flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 px-3 text-grey-600 hover:bg-grey-25 [&_svg]:size-4 [&_svg]:text-grey-500", n && "bg-grey-50")}>
+        className={cn("ts-sm flex h-[38px] items-center gap-1.5 rounded-[10px] border border-grey-100 px-3 text-grey-600 hover:bg-grey-25 [&_svg]:size-4", n && "bg-grey-50")}>
         <I.Filter />Filter{n ? <span className="tabular-nums text-grey-400">{n}</span> : null}<I.Down />
       </button>
     )}>
       {(close) => <>
-        <MenuLabel>Status</MenuLabel>
         {(Object.keys(APP_STATUS) as AppStatus[]).map((s) => <MenuItem key={s} removable active={status === s} icon={APP_STATUS[s].icon} tone={APP_STATUS[s].tone} onClick={() => { onStatus(status === s ? null : s); close(); }}>{APP_STATUS[s].label}</MenuItem>)}
         <MenuRule />
-        <MenuLabel>Reply</MenuLabel>
         {(Object.keys(REPLY) as ResponseStatus[]).map((r) => <MenuItem key={r} removable active={reply === r} icon={<Square color={REPLY[r].color} />} onClick={() => { onReply(reply === r ? null : r); close(); }}>{REPLY[r].label}</MenuItem>)}
         {n > 0 && <><MenuRule /><MenuItem danger onClick={() => { onClear(); close(); }}>Clear all filters</MenuItem></>}
       </>}
@@ -187,12 +187,12 @@ function NeedsYou({ app }: { app: JobApplication }) {
     </div>
   );
   return (
-    <section aria-label="Iris needs you" className="overflow-hidden rounded-[12px] border border-grey-100">
-      <div className="ts-sm flex items-center gap-2 bg-orange-50 px-3 py-2.5 text-orange-600 [&_svg]:size-4">
+    <section aria-label="Iris needs you" className="rounded-[16px] bg-orange-50 p-1">
+      <div className="ts-sm flex items-center gap-2 px-3 py-2.5 text-orange-600 [&_svg]:size-4">
         <I.Alert /><span className="flex-1">{fields.length > 1 ? `${fields.length} questions before Iris can finish` : "One question before Iris can finish"}</span>
       </div>
       {isPending ? <div className="grid gap-2 p-3"><Shimmer className="h-4 w-2/3" /><Shimmer className="h-[38px]" /></div> : (
-        <form className="flex flex-col gap-4 p-3" onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate(); }}>
+        <form className="flex flex-col gap-4 rounded-[12px] bg-white p-3" onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate(); }}>
           {data?.action_details && <p className="ts-sm text-grey-500">{data.action_details}</p>}
           {fields.map((f, i) => {
             const id = `${app.id}-q${i}`;
@@ -207,7 +207,7 @@ function NeedsYou({ app }: { app: JobApplication }) {
                     ))}
                   </div>
                 ) : f.component === "textarea"
-                  ? <Textarea id={id} value={vals[f.field_name] ?? ""} onChange={(e) => set(e.target.value)} />
+                  ? <AnswerBox id={id} question={f.field_name} value={vals[f.field_name] ?? ""} onChange={set} />
                   : <Input id={id} value={vals[f.field_name] ?? ""} onChange={(e) => set(e.target.value)} placeholder={f.description ?? "Your answer"} />}
                 {f.description && !f.options?.length && f.component === "textarea" && <p className="ts-xs text-grey-400">{f.description}</p>}
               </div>
@@ -252,6 +252,8 @@ function JobPanel({ app, onClose }: { app: JobApplication; onClose: () => void }
       </PanelSection>
 
       {(needsYou(app.status) || app.status === "failed") && <NeedsYou key={app.id} app={app} />}
+
+      {app.status === "processing" && <LiveCard key={app.id} app={app} />}
 
       <Related jobId={app.id} from="application" />
 

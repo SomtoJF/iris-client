@@ -4,28 +4,31 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { api, type DiscoveredJob } from "@/lib/api";
-import { ago, Btn, category, Check, cn, EmptyState, JobTitle, Logo, Page, Shimmer, TableHead, LinkPill } from "./ui";
+import { ago, Btn, Check, cn, EmptyState, JobTitle, Logo, Page, Shimmer, TableHead, LinkPill } from "./ui";
 import { Select } from "./form";
 import * as I from "./icons";
-import { SuggestInput } from "./pickers";
-import { describePlace, JOB_TITLES, PLACES, PlaceIcon, POPULAR_PLACES, POPULAR_TITLES } from "./places";
+import { SalaryRange, SuggestInput } from "./pickers";
+import { JOB_TITLES, PLACES, PlaceIcon, POPULAR_PLACES, POPULAR_TITLES } from "./places";
 
 type Range = "any" | "week" | "month";
 const cutoff = (r: Range) => (r === "any" ? null : new Date(Date.now() - (r === "week" ? 7 : 30) * 864e5).toISOString().slice(0, 10));
-const COLS = "grid grid-cols-[38px_minmax(0,1fr)_200px_120px_120px] items-center";
+const COLS = "grid grid-cols-[38px_minmax(0,1fr)_150px_180px_110px_120px] items-center";
 
 export default function JobSearch() {
   const qc = useQueryClient();
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
   const [range, setRange] = useState<Range>("any");
+  const [pay, setPay] = useState<{ currency: string; min: number | null; max: number | null }>({ currency: "USD", min: null, max: null });
   const [sel, setSel] = useState<string[]>([]);
   const [applied, setApplied] = useState<string[]>([]);
   const [applying, setApplying] = useState<string[]>([]);
   const history = useQuery({ queryKey: ["search-history"], queryFn: api.searchHistory });
+  // The same role and place searched twice (say, with another salary) shows once.
+  const recent = (history.data ?? []).filter((h, i, xs) => xs.findIndex((x) => x.searchQuery === h.searchQuery && x.location === h.location) === i).slice(0, 5);
 
   const search = useMutation({
-    mutationFn: (b: { searchQuery: string; location: string; dateCutoff: string | null }) => api.search(b),
+    mutationFn: api.search,
     onSuccess: () => { setSel([]); qc.invalidateQueries({ queryKey: ["search-history"] }); },
     onError: () => toast.error("Search didn't go through. Try again."),
   });
@@ -33,7 +36,10 @@ export default function JobSearch() {
   function run(e?: FormEvent, q = query, loc = location) {
     e?.preventDefault();
     if (!q.trim()) return toast("What kind of role are you after?");
-    search.mutate({ searchQuery: q.trim(), location: loc.trim(), dateCutoff: cutoff(range) });
+    // Enter can submit before the field swaps a range typed the wrong way round.
+    const flip = pay.min != null && pay.max != null && pay.min > pay.max, lo = flip ? pay.max : pay.min, hi = flip ? pay.min : pay.max;
+    search.mutate({ searchQuery: q.trim(), location: loc.trim(), dateCutoff: cutoff(range),
+      ...(pay.min != null || pay.max != null ? { salaryMin: lo, salaryMax: hi, currency: pay.currency } : {}) });
   }
 
   async function apply(jobs: DiscoveredJob[]) {
@@ -52,21 +58,24 @@ export default function JobSearch() {
   return (
     <Page title="Find jobs">
       <div className="flex flex-col gap-3">
-        <form onSubmit={run} className="grid gap-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_150px_auto]">
-          <SuggestInput leading={<I.Search />} label="Role" value={query} onChange={setQuery} placeholder="Role, e.g. Product Designer" options={JOB_TITLES} popular={POPULAR_TITLES} describe={category} />
-          <SuggestInput leading={<I.Location />} label="Location" value={location} onChange={setLocation} placeholder="Anywhere, a country or a city" options={PLACES} popular={POPULAR_PLACES} icon={(v) => <PlaceIcon label={v} />} describe={describePlace} />
-          <Select aria-label="Posted" value={range} onChange={(e) => setRange(e.target.value as Range)}>
-            <option value="any">Any time</option><option value="week">Past week</option><option value="month">Past month</option>
-          </Select>
-          <Btn type="submit" variant="dark" size="md" disabled={search.isPending}>{search.isPending ? <I.Loading className="animate-spin" /> : <I.Search />}Search</Btn>
+        <form onSubmit={run} className="grid gap-2 rounded-[24px] bg-grey-25 p-4">
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+            <SuggestInput leading={<I.Search />} label="Role" value={query} onChange={setQuery} placeholder="Role, e.g. Product Designer" options={JOB_TITLES} popular={POPULAR_TITLES} />
+            <SuggestInput leading={<I.Location />} label="Location" value={location} onChange={setLocation} placeholder="Anywhere, a country or a city" options={PLACES} popular={POPULAR_PLACES} icon={(v) => <PlaceIcon label={v} />} />
+            <Btn type="submit" variant="dark" size="md" disabled={search.isPending}>{search.isPending ? <I.Loading className="animate-spin" /> : <I.Search />}Search</Btn>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-[320px_150px]">
+            <SalaryRange currency={pay.currency} onCurrency={(currency) => setPay({ ...pay, currency })} min={pay.min} max={pay.max} onChange={(min, max) => setPay({ ...pay, min, max })} />
+            <Select label="Posted" value={range} onChange={(v) => setRange(v as Range)} options={[{ value: "any", label: "Any time" }, { value: "week", label: "Past week" }, { value: "month", label: "Past month" }]} />
+          </div>
         </form>
-        <div className="flex min-h-8 flex-wrap items-center gap-2">
+        <div className="flex min-h-8 flex-wrap items-center gap-2 px-4">
           <span className="ts-sm mr-1 inline-flex items-center gap-1.5 text-grey-400 [&_svg]:size-4"><I.History />Recent</span>
           {history.isPending ? [0, 1, 2].map((i) => <Shimmer key={i} className="h-8 w-32" />)
-            : history.data?.length ? history.data.slice(0, 5).map((h) => (
+            : recent.length ? recent.map((h) => (
               <button key={h.requestedAt + h.searchQuery} type="button" data-tip={`Searched ${ago(h.requestedAt)}`}
                 onClick={() => { setQuery(h.searchQuery); setLocation(h.location); run(undefined, h.searchQuery, h.location); }}
-                className="ts-sm inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-grey-100 px-2.5 text-grey-600 transition-colors hover:bg-grey-25 hover:text-grey-900">
+                className="ts-sm inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-grey-50 px-2.5 text-grey-600 transition-colors hover:bg-grey-100 hover:text-grey-900">
                 {h.searchQuery}{h.location && <span className="text-grey-400">· {h.location}</span>}
               </button>
             )) : <span className="ts-sm text-grey-400">Your searches will show up here.</span>}
@@ -75,7 +84,7 @@ export default function JobSearch() {
 
       {search.isPending ? <div className="grid gap-2"><Shimmer className="h-11" />{[0, 1, 2, 3, 4].map((i) => <Shimmer key={i} className="h-[64px]" />)}</div>
         : search.isSuccess && !results.length ? (
-          <EmptyState art="pending" title="No roles found" body="Try a broader title, a different city, or a longer date range." />
+          <EmptyState art="pending" title="No roles found" body="Try a broader title, a different city, or a wider salary range." />
         ) : search.isSuccess ? (
           <div className="flex flex-col gap-3">
             <div className="flex min-h-[38px] flex-wrap items-center justify-between gap-3">
@@ -85,10 +94,10 @@ export default function JobSearch() {
                 <Btn variant="dark" size="md" onClick={() => apply(results.filter((j) => sel.includes(j.url)))}>Apply to {sel.length}</Btn>
               </div>}
             </div>
-            <div className="overflow-x-auto"><div className="min-w-[640px]">
+            <div className="overflow-x-auto"><div className="min-w-[820px]">
               <TableHead className={COLS}>
                 <Check header label="Select all" checked={allOn} indeterminate={!allOn && sel.length > 0} onChange={(v) => setSel(v ? open.map((j) => j.url) : [])} />
-                <span className="px-3">Role</span><span className="px-3">Posting</span><span className="px-3">Posted</span><span />
+                <span className="px-3">Role</span><span className="px-3 text-right">Salary</span><span className="px-3">Posting</span><span className="px-3">Posted</span><span />
               </TableHead>
               {results.map((j) => {
                 const done = j.applied || applied.includes(j.url);
@@ -100,6 +109,7 @@ export default function JobSearch() {
                       <Logo name={j.companyName} url={j.url} />
                       <JobTitle title={j.title} company={j.companyName} />
                     </div>
+                    <span className={cn("ts-sm px-3 text-right tabular-nums", j.salary ? "text-grey-900" : "text-grey-400")}>{j.salary ?? "Not listed"}</span>
                     <span className="min-w-0 px-3"><LinkPill href={j.url} /></span>
                     <span className="ts-sm px-3 text-grey-400">{ago(j.datePosted)}</span>
                     <span className="flex justify-end px-1">

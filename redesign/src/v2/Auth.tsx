@@ -153,12 +153,35 @@ function Submit({ busy, label, busyLabel, arrow }: { busy: boolean; label: strin
   );
 }
 
+/** Sign up or log in with Google. A new account keeps the name and email Google has, ready to edit in onboarding. */
+function GoogleButton({ intent }: { intent: "signup" | "login" }) {
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      await api.google(intent);
+      nav(homeFor(await qc.fetchQuery({ queryKey: ["me"], queryFn: api.me, staleTime: 0 })), { replace: true });
+    } catch { toast.error("Couldn't reach Google. Try again."); setBusy(false); }
+  }
+  return (
+    <>
+      <button type="button" onClick={go} disabled={busy} className={cn(OUTLINE, "w-full")}>
+        {busy ? <I.Loading className="animate-spin" /> : <img src="/logos/google.svg" alt="" className="size-4" />}Continue with Google
+      </button>
+      <Or className="my-5" />
+    </>
+  );
+}
+const Or = ({ className }: { className?: string }) => <div className={cn("ts-xs flex items-center gap-3 text-grey-400", className)}><span className="h-px flex-1 bg-grey-50" />or<span className="h-px flex-1 bg-grey-50" /></div>;
+
 /** One click into a fully set-up sample account. Mock environment only. */
 function DemoButton() {
   const nav = useNavigate();
   return (
     <>
-      <div className="ts-xs my-6 flex items-center gap-3 text-grey-400"><span className="h-px flex-1 bg-grey-50" />or<span className="h-px flex-1 bg-grey-50" /></div>
+      <Or className="my-6" />
       <button type="button" onClick={() => nav("/demo")} className={cn(OUTLINE, "group h-auto w-full justify-start gap-3 p-2.5 text-left")}>
         <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-green-600 text-[14px] font-medium text-white">A</span>
         <span className="min-w-0 flex-1"><span className="ts-sm block text-grey-900">Look around with sample data</span><span className="ts-xs block text-grey-400">Ada Okafor's account, no password needed</span></span>
@@ -204,6 +227,7 @@ export function Login() {
   return (
     <>
       <Title lead="Log in to see where your applications are.">Welcome back</Title>
+      <GoogleButton intent="login" />
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <Field label="Email" htmlFor="email" error={errors.email}>
           <Input id="email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErrors(({ email: _, ...rest }) => rest); }} autoComplete="email" aria-invalid={!!errors.email} autoFocus />
@@ -256,6 +280,7 @@ export function Signup() {
   return (
     <>
       <Title lead="Two minutes of setup, then Iris does the applying.">Create your account</Title>
+      <GoogleButton intent="signup" />
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name" htmlFor="fn" error={errors.firstName}><Input id="fn" value={f.firstName} onChange={(e) => set("firstName")(e.target.value)} autoComplete="given-name" aria-invalid={!!errors.firstName} autoFocus /></Field>

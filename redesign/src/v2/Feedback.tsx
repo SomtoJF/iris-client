@@ -25,12 +25,12 @@ function useVote() {
     },
   });
 }
-/** 38px vote button: count under an up chevron. Voted = Purple/50 fill, Purple/600 text. */
+/** 38px vote button: count under an up chevron. Filled, not outlined: Grey/50, or Purple/50 once you've voted. */
 function Vote({ count, on, onToggle }: { count: number; on: boolean; onToggle: () => void }) {
   return (
     <button type="button" aria-pressed={on} aria-label={on ? "Remove your vote" : "Vote for this"} onClick={(e) => { e.stopPropagation(); onToggle(); }}
-      className={cn("ts-xs flex h-11 w-10 flex-col items-center justify-center rounded-[10px] border tabular-nums transition-colors [&_svg]:size-4",
-        on ? "border-purple-200 bg-purple-50 text-purple-600" : "border-grey-100 bg-white text-grey-600 hover:bg-grey-25")}>
+      className={cn("ts-xs flex h-11 w-10 flex-col items-center justify-center rounded-[10px] tabular-nums transition-colors [&_svg]:size-4",
+        on ? "bg-purple-50 text-purple-600 hover:bg-purple-100" : "bg-grey-50 text-grey-600 hover:bg-grey-100")}>
       <I.Up />{count}
     </button>
   );
@@ -118,9 +118,8 @@ function NewPanel({ onClose }: { onClose: () => void }) {
       </PanelSection>
       {f.type === "bug" && (
         <PanelSection title="Which application?">
-          <Select value={f.job} onChange={(e) => setF({ ...f, job: e.target.value })}>
-            <option value="">None</option>{jobs.data?.data.map((j) => <option key={j.id} value={j.id}>{j.jobTitle} · {j.companyName}</option>)}
-          </Select>
+          <Select label="Application" value={f.job} onChange={(job) => setF({ ...f, job })}
+            options={[{ value: "", label: "None" }, ...(jobs.data?.data ?? []).map((j) => ({ value: j.id, label: `${j.jobTitle} · ${j.companyName}` }))]} />
           <p className="ts-xs text-grey-400">Linking it helps us see exactly what went wrong.</p>
         </PanelSection>
       )}

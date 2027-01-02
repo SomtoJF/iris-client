@@ -11,11 +11,13 @@ import { api, type Arrangement, type Autopilot as Pilot, type Seniority } from "
 import { useResumes } from "@/components/resumes";
 import { useHasPlan, useUpgrade } from "@/components/billing";
 import { Btn, category, cn, IrisMark, Page, Shimmer, Tabs } from "./ui";
-import { Range, Row, SaveBar, Section, Segment, Switch, TagInput, Toggles } from "./form";
-import { MoneyInput, ResumeSelect, SuggestTags } from "./pickers";
-import { describePlace, JOB_TITLES, PLACES, PlaceIcon, POPULAR_PLACES } from "./places";
+import { Head, Note, Range, Row, SaveBar, Section, Segment, Switch, TagInput, Toggles } from "./form";
+import { AUTO, SalaryRange, ResumeSelect, SuggestTags } from "./pickers";
+import { JOB_TITLES, PLACES, PlaceIcon, POPULAR_PLACES } from "./places";
+import { syncProfile } from "./rules";
 import { ApplyButton } from "./Shell";
 import { IrisAvatar } from "./avatar";
+import { AutopilotEmails } from "./AutopilotEmails";
 import * as I from "./icons";
 
 /** "1 minute", "6 hours", "2 days": a span with no "ago" or "in". */
@@ -150,18 +152,9 @@ function Decision({ draft, setDraft, hasMax, upgrade }: { draft: Pilot; setDraft
   );
 }
 
-function Head({ title, lead, className }: { title: string; lead: string; className?: string }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <h2 className="ts-md-bold text-grey-900">{title}</h2>
-      <p className="ts-sm text-grey-400">{lead}</p>
-    </div>
-  );
-}
-
 // ---------- Page
 
-type Tab = "preferences" | "exceptions" | "decision";
+type Tab = "preferences" | "exceptions" | "decision" | "emails";
 
 export default function Autopilot() {
   const qc = useQueryClient();
@@ -189,7 +182,7 @@ export default function Autopilot() {
   }
 
   const p = pilot.data;
-  const t = draft.targets;
+  const t = draft.targets, t0 = p.targets;
   const setT = (patch: Partial<Pilot["targets"]>) => setDraft({ ...draft, targets: { ...t, ...patch } });
   const dirty = JSON.stringify({ ...draft, enabled: 0 }) !== JSON.stringify({ ...p, enabled: 0 });
   const canStart = p.targets.titles.length > 0;
@@ -212,24 +205,25 @@ export default function Autopilot() {
           { value: "preferences", label: "Preferences", count: t.titles.length },
           { value: "exceptions", label: "Exceptions", count: exceptions },
           { value: "decision", label: "Decision & Limits" },
+          { value: "emails", label: "Emails" },
         ]} />
         {/* Tabs get switched often, so the new one shows at once with a short fade and no wait for the old one to leave. */}
         <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12, ease: "easeOut" }}>
             {tab === "decision" && <Decision draft={draft} setDraft={setDraft} hasMax={hasMax} upgrade={upgrade} />}
+
+            {tab === "emails" && <AutopilotEmails draft={draft} setDraft={setDraft} />}
 
             {tab === "preferences" && (
               <Section title="What to look for" lead="Iris searches with these every day and scores each role against them and your resume." className="max-w-[960px]">
                 <Row label="Job titles" hint="Iris searches job boards for each title and its close variants, like Senior or II. Pick from the list so the spelling is right.">
                   <SuggestTags label="Job titles" value={t.titles} onChange={(v) => setT({ titles: v })} placeholder="Start typing a job title" options={JOB_TITLES}
                     popular={[...new Set(JOB_TITLES.filter((x) => t.titles.some((y) => category(y) === category(x)))
-                      .concat(["Product Designer", "Software Engineer", "Product Manager", "Data Analyst", "UX Researcher"]))]}
-                    describe={(v) => category(v)} note="Iris also matches close variants of each title, like “Product Designer II”." />
+                      .concat(["Product Designer", "Software Engineer", "Product Manager", "Data Analyst", "UX Researcher"]))]} />
                 </Row>
                 <Row label="Locations" hint="A whole country, a city, or Remote.">
                   <SuggestTags label="Locations" value={t.locations} onChange={(v) => setT({ locations: v })} placeholder="Remote, a country or a city" options={PLACES}
                     popular={POPULAR_PLACES}
-                    icon={(v) => <PlaceIcon label={v} />}
-                    describe={describePlace} />
+                    icon={(v) => <PlaceIcon label={v} />} />
                 </Row>
                 <Row label="Work arrangement">
                   <Toggles value={t.arrangements} onChange={(v) => setT({ arrangements: v as Arrangement[] })} options={[{ value: "remote", label: "Remote" }, { value: "hybrid", label: "Hybrid" }, { value: "in_office", label: "In office" }]} />
@@ -237,9 +231,9 @@ export default function Autopilot() {
                 <Row label="Seniority">
                   <Toggles value={t.seniority} onChange={(v) => setT({ seniority: v as Seniority[] })} options={[{ value: "junior", label: "Junior" }, { value: "mid", label: "Mid" }, { value: "senior", label: "Senior" }, { value: "lead", label: "Lead" }]} />
                 </Row>
-                <Row label="Minimum salary" hint="Roles that list less are skipped. Unlisted salaries still show, marked.">
+                <Row label="Salary range" hint="Yearly. Iris looks for roles that overlap it. Unlisted salaries still show, marked.">
                   <div className="max-w-[360px]">
-                    <MoneyInput currency={t.currency} onCurrency={(c) => setT({ currency: c })} amount={t.salaryFloor} onAmount={(n) => setT({ salaryFloor: n })} placeholder="90,000" />
+                    <SalaryRange currency={t.currency} onCurrency={(c) => setT({ currency: c })} min={t.salaryFloor} max={t.salaryMax} onChange={(salaryFloor, salaryMax) => setT({ salaryFloor, salaryMax })} />
                   </div>
                 </Row>
                 <Row label="Posted within">
@@ -251,7 +245,8 @@ export default function Autopilot() {
                   </label>
                 </Row>
                 <Row label="Resume to send" hint="Iris tailors the summary and skills for each role. Your work history is never changed.">
-                  <div className="max-w-[360px]"><ResumeSelect value={draft.resumeId} onChange={(id) => setDraft({ ...draft, resumeId: id })} resumes={resumes.data} /></div>
+                  <div className="max-w-[360px]"><ResumeSelect value={draft.pickBestResume ? AUTO : draft.resumeId ?? resumes.data?.find((r) => r.isActive)?.id ?? ""} resumes={resumes.data}
+                    onChange={(id) => setDraft(id === AUTO ? { ...draft, pickBestResume: true } : { ...draft, pickBestResume: false, resumeId: id })} /></div>
                 </Row>
               </Section>
             )}
@@ -260,16 +255,14 @@ export default function Autopilot() {
               <Section title="Never apply to" lead="Your current employer, places you've already been through, anything you'd rather not see." className="max-w-[960px]">
                 <Row label="Companies"><TagInput label="Excluded companies" value={t.excludeCompanies} onChange={(v) => setT({ excludeCompanies: v })} placeholder="Company name" /></Row>
                 <Row label="Words in the posting"><TagInput label="Excluded keywords" value={t.excludeKeywords} onChange={(v) => setT({ excludeKeywords: v })} placeholder="unpaid, commission only…" /></Row>
-                <p className="ts-sm flex items-start gap-2 rounded-[10px] bg-sky-50 px-3 py-2.5 text-sky-700 [&_svg]:size-4 [&_svg]:shrink-0">
-                  <span className="mt-0.5 flex text-sky-500"><I.Bulb /></span>Iris never applies to the same role twice, and won't send more than two applications to one company in 30 days.
-                </p>
+                <Note>Iris never applies to the same role twice, and won't send more than two applications to one company in 30 days.</Note>
               </Section>
             )}
         </motion.div>
       </div>
 
       <SaveBar show={dirty} saving={save.isPending} onDiscard={() => setDraft(p)}
-        onSave={() => save.mutate(draft, { onSuccess: () => toast("Rules saved. They apply from the next search.") })} />
+        onSave={() => save.mutate(draft, { onSuccess: (d) => { syncProfile(qc, d.targets, t0); toast("Rules saved. They apply from the next search."); } })} />
     </Page>
   );
 }

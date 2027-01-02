@@ -2,21 +2,21 @@
 // Profile uses the v2 profile fields (profile-fields.tsx), the same ones onboarding uses.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { TextMorph } from "torph/react";
 import { useInbox } from "@/pages/app/Inbox";
 import { useRefreshInbox } from "./Inbox";
 import { useHasPlan, useUpgrade } from "@/components/billing";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { normalise, validate, type Errors } from "@/components/profile-form";
-import { PROFILE_SECTIONS, type ProfileSectionDef } from "./profile-fields";
+import { normalise, type Errors } from "@/components/profile-form";
+import { check, PROFILE_SECTIONS, type ProfileSectionDef } from "./profile-fields";
 import { useResumes } from "@/components/resumes";
-import { PLANS, planName, useBilling, useChangePlan, type Interval } from "@/components/billing";
+import { planName, useBilling, type Interval } from "@/components/billing";
+import { IntervalTabs, PlanPicker } from "./plans";
 import { api, type Connections, type Profile, type Resume } from "@/lib/api";
 import { useMe } from "@/lib/session";
 import { ago, Btn, cn, EmptyState, IconBtn, Page, Pill, Shimmer, TableHead, Tabs } from "./ui";
-import { Input, Row, Section, Switch } from "./form";
+import { Blocks, card, Head, Input, Note, Row, Section, Switch } from "./form";
 import { Menu, MenuItem } from "./ui";
 import * as I from "./icons";
 
@@ -27,7 +27,7 @@ export function SettingsLayout() {
   const nav = useNavigate();
   const tab = useLocation().pathname.split("/")[2] ?? "application-profile";
   return (
-    <Page title="Settings" className="mx-auto w-full max-w-[1040px] pb-24">
+    <Page title="Settings" className="mx-auto w-full max-w-[1100px] pb-24">
       <Tabs value={tab} onChange={(v) => nav(`/settings/${v}`)} tabs={TABS} />
       <Outlet />
     </Page>
@@ -46,11 +46,12 @@ function ProfileSection({ s, base }: { s: ProfileSectionDef; base: Profile }) {
     onSuccess: () => { toast(`${s.title} saved`); qc.invalidateQueries({ queryKey: ["profile"] }); },
   });
   return (
-    <Section title={s.title} lead={s.lead}>
+    <Section split title={s.title} lead={s.id === "work" ? undefined : s.lead}>
       <s.Body v={v} set={(p) => setV((c) => ({ ...c, ...p }))} e={e} />
-      <div className={cn("flex justify-end gap-2 transition-opacity", dirty ? "opacity-100" : "pointer-events-none opacity-0")} aria-hidden={!dirty}>
+      {s.id === "work" && <Note>Work arrangement and salary are in your <Link to="/autopilot?tab=preferences">Autopilot settings</Link>. Iris uses the same answers on forms.</Note>}
+      <div className={cn("flex justify-end gap-2", !dirty && "hidden")}>
         <Btn variant="outline" onClick={() => { setV(base); setE({}); }}>Discard</Btn>
-        <Btn variant="dark" disabled={save.isPending} onClick={() => { const x = validate(v, s.fields); setE(x); if (!Object.keys(x).length) save.mutate(); }}>Save</Btn>
+        <Btn variant="dark" disabled={save.isPending} onClick={() => { const x = check(v, s.fields); setE(x); if (!Object.keys(x).length) save.mutate(); }}>Save</Btn>
       </div>
     </Section>
   );
@@ -59,9 +60,9 @@ export function ProfileSettings() {
   const { data, isPending } = useQuery({ queryKey: ["profile"], queryFn: api.profile });
   const base = data ? normalise(data) : null;
   return (
-    <div className="flex flex-col gap-10">
+    <Blocks>
       {isPending || !base ? <div className="grid gap-4"><Shimmer className="h-8 w-40" /><Shimmer className="h-[38px]" /><Shimmer className="h-[38px]" /><Shimmer className="h-[38px]" /></div> : PROFILE_SECTIONS.map((s) => <ProfileSection key={s.id} s={s} base={base} />)}
-    </div>
+    </Blocks>
   );
 }
 
@@ -117,7 +118,7 @@ export function ResumeSettings() {
   };
   const add = <Btn variant="outline" size="md" disabled={upload.isPending} onClick={() => file.current?.click()}>{upload.isPending ? <I.Loading className="animate-spin" /> : <I.Add />}Upload resume</Btn>;
   return (
-    <div className="flex flex-col gap-10">
+    <Blocks>
     <Section title="Resumes" lead="Keep a few versions for different kinds of roles. Iris sends the default unless it's set to pick the best one below.">
       <input ref={file} type="file" hidden accept=".pdf,.doc,.docx" onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
       {isPending ? <div className="grid gap-2"><Shimmer className="h-11" /><Shimmer className="h-[64px]" /></div>
@@ -131,7 +132,7 @@ export function ResumeSettings() {
         </>}
     </Section>
     <ResumeRules many={(data?.length ?? 0) > 1} />
-    </div>
+    </Blocks>
   );
 }
 
@@ -144,26 +145,24 @@ function ResumeRules({ many }: { many: boolean }) {
     onMutate: (b) => qc.setQueryData(["autopilot"], (old: typeof a) => old && { ...old, ...b }),
     onSettled: () => { qc.invalidateQueries({ queryKey: ["autopilot"] }); qc.invalidateQueries({ queryKey: ["matches"] }); },
   });
-  const rule = (label: string, hint: string, on: boolean, set: (v: boolean) => void, disabled?: boolean) => (
-    <div className="flex items-start justify-between gap-6">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="ts-sm text-grey-900">{label}</span>
-        <span className="ts-xs text-grey-400">{hint}</span>
-      </div>
-      <Switch checked={on} onChange={set} label={label} disabled={disabled} />
+  // Same cards as "How much Iris decides": Purple/50 while the rule is on.
+  const rule = (icon: ReactNode, label: string, hint: string, on: boolean, set: (v: boolean) => void, disabled?: boolean) => (
+    <div className={cn(card(on), "flex flex-col gap-4 transition-colors duration-200")}>
+      <div className="flex items-start justify-between"><span className={cn("transition-colors [&_svg]:size-6", on ? "text-purple-400" : "text-grey-400")}>{icon}</span><Switch checked={on} onChange={set} label={label} disabled={disabled} /></div>
+      <div className="flex flex-col gap-2"><h3 className="ts-sm-bold text-grey-900">{label}</h3><p className="ts-sm text-pretty text-grey-500">{hint}</p></div>
     </div>
   );
   return (
     <Section title="Picking a resume" lead="How Iris chooses what to send. Applies to Autopilot and to roles you add yourself.">
-      {!a ? <Shimmer className="h-[96px]" /> : <>
-        {rule("Pick the best resume for each role",
+      {!a ? <Shimmer className="h-[160px]" /> : <div className="grid gap-3 md:grid-cols-2">
+        {rule(<I.Sparkles />, "Pick the best resume for each role",
           many ? "Iris compares each posting with your resumes and sends the closest fit. You can still change it on any match."
             : "Upload a second resume to use this. With one, Iris always sends it.",
           a.pickBestResume && many, (v) => patch.mutate({ pickBestResume: v }), !many)}
-        {rule("Don't apply if my resume doesn't fit the role",
+        {rule(<I.Document3 />, "Don't apply if my resume doesn't fit the role",
           "When a role asks for experience none of your resumes show, Iris holds it in Matches and tells you what's missing, instead of sending it anyway.",
           a.skipOnResumeGap, (v) => patch.mutate({ skipOnResumeGap: v }))}
-      </>}
+      </div>}
     </Section>
   );
 }
@@ -172,7 +171,6 @@ function ResumeRules({ many }: { many: boolean }) {
 export function BillingSettings() {
   const qc = useQueryClient();
   const b = useBilling();
-  const change = useChangePlan();
   const [interval, setIv] = useState<Interval>("month");
   const [confirm, setConfirm] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ["billing"] });
@@ -183,75 +181,59 @@ export function BillingSettings() {
   const paid = d.plan !== "free";
   const pct = Math.min(100, (d.usage.used / d.usage.limit) * 100);
 
+  const left = Math.max(0, d.usage.limit - d.usage.used);
   return (
-    <div className="flex flex-col gap-10">
-      <Section title="Current plan">
-        <div className="flex flex-col gap-4 rounded-[16px] border border-grey-100 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="ts-lg flex items-center gap-2 text-grey-900">{planName(d.plan)}{paid && <span className="ts-sm text-grey-400">billed {d.interval === "year" ? "yearly" : "monthly"}</span>}</div>
-              <p className="ts-sm mt-0.5 text-grey-500">{!paid ? "Free forever. Upgrade when you want Iris to search and track for you."
-                : d.cancelAtPeriodEnd ? `Ends on ${date(d.renewsAt)}. You keep everything until then, and your data stays after.` : `Renews on ${date(d.renewsAt)}.`}</p>
-            </div>
-            {paid && (d.cancelAtPeriodEnd ? <Btn variant="outline" onClick={() => resume.mutate()}>Keep my plan</Btn>
-              : confirm ? <div className="flex gap-2"><Btn variant="outline" onClick={() => setConfirm(false)}>Never mind</Btn><Btn variant="danger" onClick={() => cancel.mutate()}>Cancel at period end</Btn></div>
-              : <Btn variant="ghost" onClick={() => setConfirm(true)}>Cancel plan</Btn>)}
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="ts-sm flex justify-between text-grey-500"><span>Applications this period</span><span className="tabular-nums text-grey-900">{d.usage.used} of {d.usage.limit}</span></div>
-            <div className="h-2 overflow-hidden rounded-full bg-grey-50"><div className={cn("h-full rounded-full", pct >= 80 ? "bg-orange-500" : "bg-purple-400")} style={{ width: `${pct}%` }} /></div>
-            <p className="ts-xs text-grey-400">Resets on {date(d.usage.periodEnd)}. Failed or cancelled applications aren't counted.</p>
-          </div>
+    <Blocks>
+      <section className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Head className="min-w-[240px] flex-1" title={<>You're on {planName(d.plan)}</>}
+            lead={!paid ? "Free for as long as you like." : d.cancelAtPeriodEnd ? `Ends on ${date(d.renewsAt)}. You keep everything until then, and your data after.` : `Billed ${d.interval === "year" ? "yearly" : "monthly"}. Renews on ${date(d.renewsAt)}.`} />
+          {paid && (d.cancelAtPeriodEnd ? <Btn variant="outline" onClick={() => resume.mutate()}>Keep my plan</Btn>
+            : confirm ? <div className="flex gap-2"><Btn variant="quiet" onClick={() => setConfirm(false)}>Never mind</Btn><Btn variant="danger" onClick={() => cancel.mutate()}>Cancel at period end</Btn></div>
+            : <Btn variant="outline" onClick={() => setConfirm(true)}>Cancel plan</Btn>)}
         </div>
-      </Section>
+        {/* The Daily limit block from Autopilot, showing instead of asking: big number, thick track. */}
+        <div className={cn(card(), "flex flex-col gap-4")}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <span className="text-[18px] font-semibold leading-6 tracking-[-0.02em] tabular-nums text-grey-900">{left.toLocaleString()} applications left</span>
+            <span className="ts-sm tabular-nums text-grey-400">{d.usage.used.toLocaleString()} of {d.usage.limit.toLocaleString()} sent</span>
+          </div>
+          <div role="progressbar" aria-label="Applications sent" aria-valuemin={0} aria-valuemax={d.usage.limit} aria-valuenow={d.usage.used} className="rounded-[16px] bg-grey-50 p-1">
+            <div className={cn("h-[25px] min-w-3 rounded-[12px]", pct >= 80 ? "bg-orange-500" : "bg-purple-400")} style={{ width: `${pct}%` }} />
+          </div>
+          <p className="ts-sm text-grey-400">Resets on {date(d.usage.periodEnd)}. Failed or cancelled applications aren't counted.</p>
+        </div>
+      </section>
 
-      <Section title="Plans" lead="Lab build: switching plans takes effect straight away and nothing is charged.">
-        <Tabs value={interval} onChange={setIv} tabs={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly · 2 months free" }]} />
-        <div className="grid gap-3 md:grid-cols-3">
-          {PLANS.map((p) => {
-            const current = d.plan === p.id;
-            const monthly = interval === "year" ? Math.round(p.price.year / 12) : p.price.month;
-            return (
-              <div key={p.id} className={cn("flex flex-col gap-4 rounded-[16px] border p-4", p.id === "pro" ? "border-purple-300 bg-purple-50/40" : "border-grey-100")}>
-                <div className="flex items-center gap-2"><span className="ts-md-bold text-grey-900">{p.name}</span>{current && <Pill tone="green">Current</Pill>}{p.id === "pro" && !current && <Pill tone="purple">Most picked</Pill>}</div>
-                <div><span className="ts-title tabular-nums text-grey-900">${monthly}</span><span className="ts-sm text-grey-400"> / month</span></div>
-                <p className="ts-sm text-grey-500">{p.blurb}</p>
-                <ul className="flex flex-col gap-2">{p.features.map((f) => <li key={f} className="ts-sm flex gap-2 text-grey-600"><I.CheckFill className="mt-0.5 size-4 shrink-0 text-green-600" />{f}</li>)}</ul>
-                <div className="mt-auto pt-2">
-                  <Btn variant={current ? "outline" : p.id === "pro" ? "dark" : "outline"} size="md" className="w-full" disabled={current || change.isPending}
-                    onClick={() => change.mutate({ plan: p.id, interval })}>{current ? "Your plan" : `Switch to ${p.name}`}</Btn>
-                </div>
+      <section className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><Head title="Plans" /><IntervalTabs value={interval} onChange={setIv} /></div>
+        <PlanPicker interval={interval} />
+      </section>
+
+      <section className="flex flex-col gap-5">
+        <Head title="Payment and invoices" />
+        <div className={cn(card(), "flex flex-wrap items-center gap-4 !p-4")}>
+          <Tile>{<I.Wallet />}</Tile>
+          <span className="ts-sm min-w-0 flex-1 text-grey-900">{d.card ? <>{d.card.brand} ending {d.card.last4} <span className="text-grey-400">expires {d.card.exp}</span></> : <span className="text-grey-500">No payment method yet</span>}</span>
+          {d.card && <Btn variant="outline" onClick={() => toast("In production this opens the billing portal")}>Update</Btn>}
+        </div>
+        {!!d.invoices.length && (
+          <div className="overflow-x-auto"><div className="min-w-[560px]">
+            <TableHead className={ICOLS}><span className="px-3">Date</span><span className="px-3">For</span><span className="px-3 text-right">Amount</span><span className="px-3">Status</span><span /></TableHead>
+            {d.invoices.map((i) => (
+              <div key={i.id} className={cn(ICOLS, "ts-sm h-14 border-b border-grey-50 px-2")}>
+                <span className="px-3 text-grey-900">{date(i.date)}</span><span className="truncate px-3 text-grey-500">{i.description}</span>
+                <span className="px-3 text-right tabular-nums text-grey-900">${i.amount.toFixed(2)}</span><span className="px-3"><Pill tone="green" icon={<I.CheckCircle />}>Paid</Pill></span>
+                <IconBtn label="Download invoice" onClick={() => toast("In production this downloads the PDF")}><I.Download /></IconBtn>
               </div>
-            );
-          })}
-        </div>
-      </Section>
-
-      <Section title="Payment and invoices">
-        <Row label="Payment method">
-          <div className="flex min-h-[38px] flex-wrap items-center justify-between gap-3">
-            <span className="ts-sm text-grey-900">{d.card ? <>{d.card.brand} ending {d.card.last4} <span className="text-grey-400">· expires {d.card.exp}</span></> : <span className="text-grey-500">No payment method on file</span>}</span>
-            {d.card && <Btn variant="outline" onClick={() => toast("In production this opens the billing portal")}>Update</Btn>}
-          </div>
-        </Row>
-        <Row label="Invoices">
-          {!d.invoices.length ? <p className="ts-sm pt-2 text-grey-500">No invoices yet.</p> : (
-            <div className="flex flex-col">
-              {d.invoices.map((i) => (
-                <div key={i.id} className="ts-sm grid h-11 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-4 border-b border-grey-50 last:border-b-0">
-                  <span className="truncate text-grey-900">{date(i.date)} <span className="text-grey-400">· {i.description}</span></span>
-                  <span className="tabular-nums text-grey-900">${i.amount.toFixed(2)}</span>
-                  <Pill tone="green">Paid</Pill>
-                  <IconBtn label="Download invoice" onClick={() => toast("In production this downloads the PDF")}><I.Download /></IconBtn>
-                </div>
-              ))}
-            </div>
-          )}
-        </Row>
-      </Section>
-    </div>
+            ))}
+          </div></div>
+        )}
+      </section>
+    </Blocks>
   );
 }
+const ICOLS = "grid grid-cols-[180px_minmax(0,1fr)_110px_110px_48px] items-center";
 
 // ---------- Account
 export function AccountSettings() {
@@ -268,16 +250,16 @@ export function AccountSettings() {
   async function logout() { await api.logout().catch(() => {}); qc.clear(); nav("/login"); }
   const err = (k: string) => errs[k] && <p className="ts-xs mt-1 text-red-600">{errs[k]}</p>;
   return (
-    <div className="flex flex-col gap-10">
-      <Section title="Your account">
-        {isPending ? <Shimmer className="h-24" /> : me && <>
-          <Row label="Name"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{me.firstName} {me.lastName}</div></Row>
-          <Row label="Email"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{me.email}</div></Row>
-          <Row label="Joined"><div className="ts-sm flex min-h-[38px] items-center text-grey-900">{ago(me.createdAt)}</div></Row>
-        </>}
-      </Section>
-      <Section title="Change password" lead="Use 8 to 20 characters.">
-        <form className="flex flex-col gap-5" onSubmit={(e) => {
+    <Blocks>
+      {isPending ? <Shimmer className="h-24" /> : me && (
+        <div className={cn(card(), "flex flex-wrap items-center gap-4")}>
+          <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-green-600 text-[20px] font-medium text-white">{me.firstName[0]}</span>
+          <div className="min-w-0 flex-1"><h2 className="ts-md-bold truncate text-grey-900">{me.firstName} {me.lastName}</h2><p className="ts-sm truncate text-grey-500">{me.email}</p></div>
+          <span className="ts-sm text-grey-400">Joined {date(me.createdAt)}</span>
+        </div>
+      )}
+      <Section split title="Change password" lead="Use 8 to 20 characters.">
+        <form className="flex max-w-[640px] flex-col gap-4" onSubmit={(e) => {
           e.preventDefault();
           const x: Record<string, string> = {};
           if (p.password.length < 8) x.password = "Enter your current password.";
@@ -285,25 +267,25 @@ export function AccountSettings() {
           if (p.confirm !== p.newPassword) x.confirm = "These don't match.";
           setErrs(x); if (!Object.keys(x).length) change.mutate();
         }}>
-          <Row label="Current password" htmlFor="pw-cur"><Input id="pw-cur" type="password" autoComplete="current-password" className="max-w-[360px]" value={p.password} onChange={(e) => setP({ ...p, password: e.target.value })} aria-invalid={!!errs.password} />{err("password")}</Row>
-          <Row label="New password" htmlFor="pw-new"><Input id="pw-new" type="password" autoComplete="new-password" className="max-w-[360px]" value={p.newPassword} onChange={(e) => setP({ ...p, newPassword: e.target.value })} aria-invalid={!!errs.newPassword} />{err("newPassword")}</Row>
-          <Row label="Confirm new password" htmlFor="pw-conf"><Input id="pw-conf" type="password" autoComplete="new-password" className="max-w-[360px]" value={p.confirm} onChange={(e) => setP({ ...p, confirm: e.target.value })} aria-invalid={!!errs.confirm} />{err("confirm")}</Row>
+          <Row label="Current password" htmlFor="pw-cur"><Input id="pw-cur" type="password" autoComplete="current-password" value={p.password} onChange={(e) => setP({ ...p, password: e.target.value })} aria-invalid={!!errs.password} />{err("password")}</Row>
+          <Row label="New password" htmlFor="pw-new"><Input id="pw-new" type="password" autoComplete="new-password" value={p.newPassword} onChange={(e) => setP({ ...p, newPassword: e.target.value })} aria-invalid={!!errs.newPassword} />{err("newPassword")}</Row>
+          <Row label="Confirm new password" htmlFor="pw-conf"><Input id="pw-conf" type="password" autoComplete="new-password" value={p.confirm} onChange={(e) => setP({ ...p, confirm: e.target.value })} aria-invalid={!!errs.confirm} />{err("confirm")}</Row>
           <div className="flex justify-end"><Btn type="submit" variant="dark" size="md" disabled={change.isPending}>Change password</Btn></div>
         </form>
       </Section>
-      <Section title="Log out" lead="You'll need your password to come back.">
+      <Section split title="Log out" lead="You'll need your password to come back.">
         <div><Btn variant="danger" size="md" onClick={logout}><I.Logout />Log out</Btn></div>
       </Section>
-    </div>
+    </Blocks>
   );
 }
 
 // ---------- Connections: email (the Inbox connection), calendar, and the browser extension.
-// Each one is a row that changes state in place: the button label morphs (Connect → Connecting → Disconnect),
-// the details slide open under the name once it's connected, and disconnecting asks once, inline.
+// Each one is a filled card, Purple/50 once it's connected. The button label morphs (Connect → Connecting →
+// Disconnect), and disconnecting asks once, inline.
 
 function Tile({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-[10px] border border-grey-100 bg-white [&_img]:size-5 [&_svg]:size-5", className)}>{children}</span>;
+  return <span className={cn("grid size-10 shrink-0 place-items-center rounded-[12px] bg-white [&_img]:size-5 [&_svg]:size-5", className)}>{children}</span>;
 }
 
 /** "Disconnect" that turns into "Click again to disconnect" for 3 seconds, so it can't go by accident. */
@@ -322,38 +304,20 @@ function Connection({ icon, name, about, connected, detail, busy, onConnect, onD
   onConnect: () => void; onDisconnect: () => void; locked?: string; extra?: ReactNode;
 }) {
   return (
-    <motion.div layout transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="flex flex-col gap-4 border-b border-grey-50 py-4 last:border-0 sm:flex-row sm:items-start">
-      <div className="flex min-w-0 flex-1 gap-3">
-        <motion.div layout="position" className="relative self-start">
-          <Tile>{icon}</Tile>
-          <AnimatePresence>
-            {connected && (
-              <motion.span initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full bg-green-600 text-white ring-2 ring-white [&_svg]:size-2.5"><I.CheckFill /></motion.span>
-            )}
-          </AnimatePresence>
-        </motion.div>
-        <div className="min-w-0 flex-1">
-          <div className="ts-sm flex items-center gap-2 text-grey-900">{name}</div>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={connected ? "on" : "off"} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3, transition: { duration: 0.1 } }} transition={{ duration: 0.2 }} className="ts-sm text-grey-500">{connected && detail ? detail : about}</motion.div>
-          </AnimatePresence>
-          <AnimatePresence initial={false}>
-            {connected && extra && (
-              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className="overflow-hidden">
-                <div className="pt-3">{extra}</div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-2 pl-[52px] sm:pl-0">
+    <div className={cn(card(connected), "flex flex-col gap-4 transition-colors duration-200")}>
+      <div className="flex items-start justify-between gap-3">
+        <Tile>{icon}</Tile>
         {connected ? <Disconnect busy={busy} onConfirm={onDisconnect} />
           : <span data-tip={locked} className="inline-flex"><Btn variant="outline" disabled={busy || !!locked} onClick={onConnect} className="min-w-[104px]">
               {busy && <I.Loading className="animate-spin" />}<TextMorph>{busy ? "Connecting" : "Connect"}</TextMorph>
             </Btn></span>}
       </div>
-    </motion.div>
+      <div className="flex flex-col gap-2">
+        <h3 className="ts-sm-bold flex items-center gap-1.5 text-grey-900">{name}{connected && <I.CheckCircleFill className="size-4" color="var(--color-purple-400)" aria-label="Connected" />}</h3>
+        <p className="ts-sm text-pretty text-grey-500">{connected && detail ? detail : about}</p>
+      </div>
+      {connected && extra}
+    </div>
   );
 }
 
@@ -391,9 +355,9 @@ export function ConnectionSettings() {
         busy={pendingMail === p || (on && dropMail.isPending)} locked={mail && !on ? `Disconnect ${mail.provider === "gmail" ? "Gmail" : "Outlook"} first` : undefined}
         onConnect={() => mailGo(p)} onDisconnect={() => dropMail.mutate()}
         extra={on && (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="ts-xs tabular-nums text-grey-400">{mail!.scanned.toLocaleString()} emails checked · {mail!.matched} about your applications</span>
-            <Btn variant="ghost" onClick={() => sync.mutate()} disabled={sync.isPending}><I.Refresh3 className={cn(sync.isPending && "animate-spin")} /><TextMorph>{sync.isPending ? "Checking" : "Check now"}</TextMorph></Btn>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="ts-sm tabular-nums text-grey-500">{mail!.scanned.toLocaleString()} emails checked · {mail!.matched} about your applications</span>
+            <Btn variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}><I.Refresh3 className={cn(sync.isPending && "animate-spin")} /><TextMorph>{sync.isPending ? "Checking" : "Check now"}</TextMorph></Btn>
           </div>
         )} />
     );
@@ -415,29 +379,25 @@ export function ConnectionSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-10">
+    <Blocks>
       <Section title="Email" lead="So Iris can spot interview invites, rejections and offers, and update your tracker for you. Connect one inbox.">
-        {inbox.isPending ? <Shimmer className="h-[150px]" /> : <div className="flex flex-col">{mailRow("gmail", "Gmail")}{mailRow("outlook", "Outlook")}</div>}
+        {inbox.isPending ? <Shimmer className="h-[150px]" /> : <div className="grid gap-3 md:grid-cols-2">{mailRow("gmail", "Gmail")}{mailRow("outlook", "Outlook")}</div>}
       </Section>
       <Section title="Calendar" lead="Interviews go straight into your calendar with the meeting link, so nothing gets double-booked.">
         {conns.isPending ? <Shimmer className="h-[150px]" /> : (
-          <div className="flex flex-col">
+          <div className="grid gap-3 md:grid-cols-2">
             {calRow("google", "Google Calendar", <img src="/logos/google-calendar.svg" alt="" />)}
             {calRow("outlook", "Outlook Calendar", <img src="/logos/outlook.svg" alt="" />)}
           </div>
         )}
       </Section>
       <Section title="Browser" lead="For sites that need you signed in, Iris applies through the extension in your own browser.">
-        <div className="flex flex-col gap-4 py-1 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 flex-1 gap-3">
-            <Tile><img src="/logos/chrome.svg" alt="" /></Tile>
-            <div className="min-w-0"><div className="ts-sm text-grey-900">Chrome extension</div><div className="ts-sm text-grey-500">Fills forms you open yourself, and applies where a login is needed.</div></div>
-          </div>
-          <a href="https://chromewebstore.google.com" target="_blank" rel="noreferrer" className="ml-[52px] sm:ml-0">
-            <Btn variant="outline" tabIndex={-1} className="min-w-[104px]">Get it<I.ArrowRightUp /></Btn>
-          </a>
+        <div className={cn(card(), "flex flex-wrap items-center gap-4 !p-4")}>
+          <Tile><img src="/logos/chrome.svg" alt="" /></Tile>
+          <div className="min-w-[200px] flex-1"><h3 className="ts-sm-bold text-grey-900">Chrome extension</h3><p className="ts-sm text-grey-500">Fills forms you open yourself, and applies where a login is needed.</p></div>
+          <a href="https://chromewebstore.google.com" target="_blank" rel="noreferrer"><Btn variant="outline" tabIndex={-1} className="min-w-[104px]">Get it<I.ArrowRightUp /></Btn></a>
         </div>
       </Section>
-    </div>
+    </Blocks>
   );
 }

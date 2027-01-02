@@ -5,8 +5,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import { TextMorph } from "torph/react";
 import type { AppStatus, JobApplication, ResponseStatus } from "@/lib/api";
 import { useAllJobs, Stat } from "./Overview";
-import { APP_STATUS, EmptyState, Page, REPLY, Shimmer, Tabs, TableHead, type Tone } from "./ui";
+import { APP_STATUS, cn, EmptyState, Page, REPLY, Shimmer, Tabs, TableHead, type Tone } from "./ui";
 import { Legend, PairBars, WeekLine, type PairRow } from "./charts";
+import { card } from "./form";
 import * as I from "./icons";
 
 const TONE_FILL: Record<Tone, string> = {
@@ -31,15 +32,15 @@ function weekStart(offset: number) {
   return d;
 }
 
-/** A bordered r16 card: icon and title on the left, a control on the right, then the chart. */
+/** A filled Grey/25 card, no outline: icon and title on the left, a control on the right, then the chart. */
 function Card({ icon, title, right, children }: { icon: ReactNode; title: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex min-w-0 flex-col rounded-[16px] border border-grey-100">
-      <header className="flex min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-grey-50 px-5 py-3">
+    <section className={cn(card(), "flex min-w-0 flex-col gap-6")}>
+      <header className="flex min-h-9 flex-wrap items-center justify-between gap-3">
         <h2 className="ts-md-bold flex items-center gap-2 text-grey-900 [&>svg]:size-5 [&>svg]:text-grey-500">{icon}<TextMorph>{title}</TextMorph></h2>
         {right}
       </header>
-      <div className="p-5">{children}</div>
+      {children}
     </section>
   );
 }
@@ -81,7 +82,7 @@ export default function Analytics() {
       {jobs.isPending ? <div className="grid gap-4"><Shimmer className="h-[110px]" /><Shimmer className="h-[320px]" /></div>
         : !apps.length ? <EmptyState art="send" title="Nothing to measure yet" body="Once Iris has sent a few applications, you'll see how many got replies here." />
         : <>
-          <div className="grid overflow-hidden rounded-[16px] border border-grey-100 sm:grid-cols-2 lg:grid-cols-4 [&>*+*]:border-grey-100 max-lg:[&>*:nth-child(n+3)]:border-t sm:[&>*:nth-child(even)]:border-l lg:[&>*+*]:border-l">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>a]:rounded-[20px] [&>a]:bg-grey-25 [&>a]:p-5 [&>a:hover]:bg-grey-50 [&>a:first-child]:bg-purple-50 [&>a:first-child:hover]:bg-purple-100/70">
             <Stat to="/applications?status=applied" color="var(--color-purple-400)" label="Applications sent" value={<TextMorph>{String(s.sent.length)}</TextMorph>} sub={`Last ${span}`} />
             <Stat to="/applications" color="var(--color-sky-400)" label="Got a reply" value={<TextMorph>{String(s.replies.length)}</TextMorph>} sub="Any answer, good or bad" />
             <Stat to="/applications" color="var(--color-green-600)" label="Reply rate" value={<TextMorph>{pct(s.replies.length, s.sent.length)}</TextMorph>} sub="Replies ÷ sent" />
